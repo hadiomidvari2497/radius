@@ -1002,6 +1002,48 @@ select.form-control {
     .stats-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+@media (max-width: 600px) {
+    .stat-card {
+        padding: 18px 14px;
+    }
+
+    .stat-card .stat-icon {
+        position: relative;
+        left: auto;
+        top: auto;
+        width: 32px;
+        height: 32px;
+        margin-bottom: 10px;
+    }
+
+    .stat-card .stat-icon .icon-svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .stat-card .stat-label {
+        padding-left: 0;
+        font-size: 0.75rem;
+        margin-bottom: 6px;
+    }
+
+    .stat-card .stat-value {
+        padding-left: 0;
+        font-size: 1.4rem;
+    }
+
+    .stat-trend {
+        padding-left: 0;
+    }
+
+    .stat-card .stat-icon {
+        position: relative;
+        right: auto;
+        top: auto;
+        margin-bottom: 10px;
+    }
+}
+
 @media (max-width: 480px) {
     .stats-grid { grid-template-columns: 1fr; }
     .stat-card .stat-value { font-size: 1.5rem; }
@@ -1065,13 +1107,41 @@ html[dir="ltr"] .sidebar {
     border-right: 1px solid var(--glass-border);
 }
 
-html[dir="ltr"] .stat-card .stat-icon,
-html[dir="ltr"] .stat-card .stat-label,
-html[dir="ltr"] .stat-card .stat-value {
+html[dir="ltr"] .stat-card .stat-icon {
     left: auto;
     right: 24px;
-    padding-right: 52px;
+}
+
+html[dir="ltr"] .stat-card .stat-label {
     padding-left: 0;
+    padding-right: 52px;
+}
+
+html[dir="ltr"] .stat-card .stat-value {
+    padding-left: 0;
+    padding-right: 52px;
+}
+
+html[dir="ltr"] .stat-trend {
+    padding-left: 0;
+    padding-right: 52px;
+}
+
+@media (max-width: 600px) {
+    html[dir="ltr"] .stat-card .stat-icon {
+        position: relative;
+        right: auto;
+        top: auto;
+        margin-bottom: 10px;
+        margin-left: 0;
+    }
+
+    html[dir="ltr"] .stat-card .stat-label,
+    html[dir="ltr"] .stat-card .stat-value,
+    html[dir="ltr"] .stat-trend {
+        padding-right: 0;
+        padding-left: 0;
+    }
 }
 
 html[dir="ltr"] table.data-table th { text-align: left; }
