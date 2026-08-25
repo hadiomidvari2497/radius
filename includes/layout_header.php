@@ -32,6 +32,9 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title><?php echo e($pageTitle); ?> | <?php echo e(APP_NAME); ?></title>
     <?php require __DIR__ . '/favicon_tags.php'; ?>
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <meta http-equiv="X-Frame-Options" content="DENY">
+    <?php header('X-XSS-Protection: 1; mode=block'); ?>
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/toastr/toastr.min.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/toastr/toastr-theme-override.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/sweetalert/sweetalert.css">

@@ -434,18 +434,16 @@ require_once __DIR__ . '/../includes/layout_header.php';
         <span style="font-weight:600; color: var(--accent);"><span id="batch-count">0</span> <?php echo __('count_selected'); ?></span>
         <form method="POST" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="batch-form">
             <?php echo csrfField(); ?>
-            <input type="hidden" name="action" value="batch_renew">
             <input type="hidden" name="account_ids" id="batch-ids-input">
             <button type="submit" class="btn btn-success btn-sm" onclick="return confirm(__('bulk_renew_confirm'))"><?php echo __('renew_reset'); ?></button>
 
-            <select name="batch_plan_id" style="width:150px; height:30px; font-size:0.8rem; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-body);" onchange="document.getElementById('batch-action-type').value='batch_assign_plan'">
+            <select name="batch_plan_id" style="width:150px; height:30px; font-size:0.8rem; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-body);">
                 <option value=""><?php echo __('assign_plan'); ?></option>
                 <?php foreach ($plans as $pp): ?>
                     <option value="<?php echo $pp['id']; ?>"><?php echo e($pp['name']); ?></option>
                 <?php endforeach; ?>
             </select>
-            <input type="hidden" name="action" id="batch-action-type" value="batch_renew" onchange="this.form.elements['action'].value=this.value">
-            <button type="button" class="btn btn-primary btn-sm" onclick="var sel=this.form.querySelector('select'); if(!sel.value){alert(__('please_select_plan'));return;} this.form.elements['action'].value='batch_assign_plan'; if(confirm(__('bulk_assign_confirm'))) this.form.submit();"><?php echo __('apply_plan'); ?></button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="var sel=this.form.querySelector('select[name=\"batch_plan_id\"]'); if(!sel.value){alert(__('please_select_plan'));return;} var f=document.getElementById('batch-form'); f.elements['action'].value='batch_assign_plan'; if(confirm(__('bulk_assign_confirm'))) f.submit();"><?php echo __('apply_plan'); ?></button>
 
             <button type="button" class="btn btn-warning btn-sm" onclick="if(confirm(__('bulk_disable_confirm'))) { var f=document.getElementById('batch-form'); f.elements['action'].value='batch_toggle'; var s=document.createElement('input'); s.type='hidden'; s.name='batch_status'; s.value='disabled'; f.appendChild(s); f.submit(); }"><?php echo __('disable_label'); ?></button>
 

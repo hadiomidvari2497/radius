@@ -80,6 +80,19 @@ function isReseller(): bool
  */
 function attemptLogin(string $username, string $password): bool
 {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+
+    if (empty($_SESSION['login_attempts'][$ip])) {
+        $_SESSION['login_attempts'][$ip] = ['count' => 0, 'first_attempt' => time()];
+    }
+
+    $attempts = &$_SESSION['login_attempts'][$ip];
+
+    if ($attempts['count'] >= 5 && (time() - $attempts['first_attempt']) < 300) {
+        logActivity(null, $username, 'login_locked', 'panel_user', null, __('login_locked'));
+        return false;
+    }
+
     $stmt = getPanelDB()->prepare(
         'SELECT pu.*, r.name AS role_name
          FROM panel_users pu
@@ -90,11 +103,13 @@ function attemptLogin(string $username, string $password): bool
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
+        $attempts['count']++;
         logActivity(null, $username, 'login_failed', 'panel_user', null, __('login_failed'));
         return false;
     }
 
-    // جلوگیری از session fixation
+    unset($_SESSION['login_attempts'][$ip]);
+
     session_regenerate_id(true);
 
     $_SESSION['user_id']  = $user['id'];

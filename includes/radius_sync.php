@@ -36,14 +36,17 @@ function syncFullAccount(string $username, ?string $plainPassword=null, ?string 
 }
 function removeAccountFromRadius(string $username): void {
     $radiusDb = getRadiusDB();
-    foreach(['radcheck','radreply','radusergroup'] as $tbl) $radiusDb->prepare("DELETE FROM {$tbl} WHERE username=:u")->execute(['u'=>$username]);
+    $radiusDb->beginTransaction();
+    try {
+        foreach(['radcheck','radreply','radusergroup'] as $tbl) $radiusDb->prepare("DELETE FROM {$tbl} WHERE username=:u")->execute(['u'=>$username]);
+        $radiusDb->commit();
+    } catch(Throwable $e) { $radiusDb->rollBack(); throw $e; }
 }
 function disconnectActiveSession(string $username, string $nasIp, string $nasSecret, ?string $sessionId=null): array {
     $attrs = "User-Name = \"{$username}\"\n";
     if($sessionId) $attrs .= "Acct-Session-Id = \"{$sessionId}\"\n";
-    $tmp = tempnam(sys_get_temp_dir(), 'coa_'); file_put_contents($tmp, $attrs);
     $cmd = sprintf('echo %s | radclient -x %s:3799 disconnect %s 2>&1', escapeshellarg(trim($attrs)), escapeshellarg($nasIp), escapeshellarg($nasSecret));
-    $out = shell_exec($cmd); @unlink($tmp);
+    $out = shell_exec($cmd);
     $ok = $out!==null && (stripos($out, 'Disconnect-ACK')!==false);
     return ['success'=>$ok, 'message'=>$ok?'Disconnect sent.':'Failed: '.trim((string)$out)];
 }

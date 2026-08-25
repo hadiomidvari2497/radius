@@ -125,6 +125,7 @@ return [
     'leave_empty_to_keep' => 'برای عدم تغییر خالی بگذارید',
     'login_failed' => 'تلاش ناموفق برای ورود',
     'login_failed_short' => 'ورود ناموفق',
+    'login_locked' => 'قفل شدن به دلیل تلاش‌های زیاد',
     'login_success' => 'ورود موفق',
     'logout' => 'خروج',
     'manage_accounts' => 'مدیریت اکانت‌ها',

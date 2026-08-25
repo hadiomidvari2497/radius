@@ -10,7 +10,8 @@
 define('PANEL_DB_HOST', 'localhost');
 define('PANEL_DB_NAME', 'radius_panel');
 define('PANEL_DB_USER', 'radius');
-define('PANEL_DB_PASS', 'Hadi@2497'); // <-- پسورد واقعی کاربر دیتابیس را قرار بده
+define('PANEL_DB_PASS', getenv('PANEL_DB_PASS') ?: '');
+define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: '');
 
 // ---------------------------------------------------------------------
 // تنظیمات دیتابیس RADIUS (radcheck, radacct, radusergroup, nas, ...)
@@ -18,7 +19,7 @@ define('PANEL_DB_PASS', 'Hadi@2497'); // <-- پسورد واقعی کاربر د
 define('RADIUS_DB_HOST', 'localhost');
 define('RADIUS_DB_NAME', 'radius');
 define('RADIUS_DB_USER', 'radius');
-define('RADIUS_DB_PASS', 'Hadi@2497'); // <-- پسورد واقعی کاربر دیتابیس را قرار بده
+define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: '');
 
 // ---------------------------------------------------------------------
 // تنظیمات عمومی
@@ -27,9 +28,14 @@ define('APP_NAME', 'HD Radius');
 define('APP_TIMEZONE', 'Asia/Tehran');
 define('APP_BASE_URL', ''); // اگر مسیر نصب فرق دارد تغییرش بده
 
-// نمایش خطاها - در سرور Production این دو خط را غیرفعال (comment) کن
-error_reporting(E_ALL);
-ini_set('display_errors', '1');
+$appEnv = getenv('APP_ENV') ?: 'production';
+if ($appEnv === 'development') {
+    error_reporting(E_ALL);
+    ini_set('display_errors', '1');
+} else {
+    error_reporting(0);
+    ini_set('display_errors', '0');
+}
 
 date_default_timezone_set(APP_TIMEZONE);
 
