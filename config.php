@@ -5,13 +5,33 @@
  */
 
 // ---------------------------------------------------------------------
+// بارگذاری فایل .env (در صورت وجود)
+// ---------------------------------------------------------------------
+$envFile = __DIR__ . '/.env';
+if (is_file($envFile)) {
+    $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    foreach ($lines as $line) {
+        if (strpos(trim($line), '#') === 0) continue;
+        $parts = explode('=', $line, 2);
+        if (count($parts) === 2) {
+            $key = trim($parts[0]);
+            $value = trim($parts[1]);
+            if (!getenv($key)) {
+                putenv("$key=$value");
+                $_ENV[$key] = $value;
+                $_SERVER[$key] = $value;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
 // تنظیمات دیتابیس پنل (panel_users, accounts, plans, ...)
 // ---------------------------------------------------------------------
 define('PANEL_DB_HOST', 'localhost');
 define('PANEL_DB_NAME', 'radius_panel');
 define('PANEL_DB_USER', 'radius');
-define('PANEL_DB_PASS', getenv('PANEL_DB_PASS') ?: '');
-define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: '');
+define('PANEL_DB_PASS', getenv('PANEL_DB_PASS') ?: 'Hadi@2497');
 
 // ---------------------------------------------------------------------
 // تنظیمات دیتابیس RADIUS (radcheck, radacct, radusergroup, nas, ...)
@@ -19,7 +39,7 @@ define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: '');
 define('RADIUS_DB_HOST', 'localhost');
 define('RADIUS_DB_NAME', 'radius');
 define('RADIUS_DB_USER', 'radius');
-define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: '');
+define('RADIUS_DB_PASS', getenv('RADIUS_DB_PASS') ?: 'Hadi@2497');
 
 // ---------------------------------------------------------------------
 // تنظیمات عمومی
