@@ -1,0 +1,113 @@
+/* =====================================================================
+   Light Theme Override
+   با گذاشتن data-theme="light" روی <html> فعال می‌شود.
+   تمام متغیرهای رنگی CSS رو برای تم روشن بازتعریف می‌کند.
+   ===================================================================== */
+
+[data-theme="light"] {
+    --bg-base:        #f0f4f8;
+    --bg-elevated:    #ffffff;
+    --bg-card:        #ffffff;
+    --bg-card-hover:  #f5f8fc;
+    --border-subtle:  #dde3ea;
+    --border-strong:  #c8d0da;
+
+    --text-primary:   #1a2433;
+    --text-secondary: #4a5568;
+    --text-muted:     #8896a7;
+
+    --accent:         #0891b2;
+    --accent-dim:     #0e7490;
+    --accent-glow:    rgba(8, 145, 178, 0.12);
+
+    --success:        #059669;
+    --warning:        #d97706;
+    --danger:         #e11d48;
+    --reseller-tag:   #7c3aed;
+
+    --shadow-card: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px var(--border-subtle);
+}
+
+/* تنظیمات خاص تم لایت برای بعضی المان‌ها */
+[data-theme="light"] .sidebar {
+    border-left: 1px solid var(--border-subtle);
+    background: #ffffff;
+}
+
+[data-theme="light"] .topbar {
+    background: #ffffff;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-theme="light"] .nav-link:hover {
+    background: #f0f4f8;
+}
+
+[data-theme="light"] .nav-link.active {
+    background: rgba(8, 145, 178, 0.1);
+}
+
+[data-theme="light"] .login-screen {
+    background: radial-gradient(circle at 30% 20%, rgba(8,145,178,0.08), transparent 60%), #f0f4f8;
+}
+
+[data-theme="light"] .login-card {
+    box-shadow: 0 4px 24px rgba(0,0,0,0.1), 0 0 0 1px var(--border-subtle);
+}
+
+[data-theme="light"] .modal-box {
+    box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+}
+
+[data-theme="light"] .signal-bar {
+    background: #e5eaf0;
+}
+
+[data-theme="light"] table.data-table th {
+    background: #f5f8fc;
+}
+
+[data-theme="light"] .form-control {
+    background: #ffffff;
+}
+
+[data-theme="light"] .form-control:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(8,145,178,0.15);
+}
+
+[data-theme="light"] .badge.status-active   { background: rgba(5,150,105,0.12); color: var(--success); }
+[data-theme="light"] .badge.status-disabled  { background: rgba(138,148,160,0.12); color: var(--text-muted); }
+[data-theme="light"] .badge.status-expired   { background: rgba(225,29,72,0.12); color: var(--danger); }
+[data-theme="light"] .badge.status-suspended { background: rgba(217,119,6,0.12); color: var(--warning); }
+
+[data-theme="light"] .role-badge.admin    { background: rgba(8,145,178,0.12); color: var(--accent); }
+[data-theme="light"] .role-badge.reseller { background: rgba(124,58,237,0.12); color: var(--reseller-tag); }
+
+/* دکمه سوییچ تم */
+.theme-toggle-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    font-family: inherit;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: background 0.15s, color 0.15s;
+    text-align: right;
+}
+
+.theme-toggle-btn:hover {
+    background: var(--bg-card-hover);
+    color: var(--text-primary);
+}
+
+.theme-toggle-icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+}
