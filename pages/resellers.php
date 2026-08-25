@@ -1,0 +1,203 @@
+<?php
+require_once __DIR__ . '/../includes/account_helpers.php';
+require_once __DIR__ . '/../includes/permissions.php';
+
+requirePermission('resellers.manage');
+
+$pageTitle = __('manage_resellers');
+$panelDb = getPanelDB();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
+        redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('invalid_request'), 'error');
+    }
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'create') {
+        $username = trim($_POST['username'] ?? '');
+        $password = $_POST['password'] ?? '';
+        $fullName = trim($_POST['full_name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $userQuota = $_POST['user_quota'] !== '' ? (int) $_POST['user_quota'] : null;
+        $canManagePlans = isset($_POST['can_manage_plans']) ? 1 : 0;
+        $canDelete = isset($_POST['can_delete_accounts']) ? 1 : 0;
+
+        if ($username === '' || $password === '' || strlen($password) < 6) {
+            redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('username_password_min6'), 'error');
+        }
+
+        try {
+            $roleId = $panelDb->query("SELECT id FROM roles WHERE name = 'reseller'")->fetchColumn();
+            $stmt = $panelDb->prepare(
+                'INSERT INTO panel_users (username, password_hash, full_name, email, role_id, parent_id, user_quota, can_manage_plans, can_delete_accounts)
+                 VALUES (:u, :p, :fn, :em, :rid, :pid, :quota, :cmp, :cda)'
+            );
+            $stmt->execute([
+                'u' => $username, 'p' => password_hash($password, PASSWORD_BCRYPT), 'fn' => $fullName, 'em' => $email,
+                'rid' => $roleId, 'pid' => $_SESSION['user_id'], 'quota' => $userQuota, 'cmp' => $canManagePlans, 'cda' => $canDelete,
+            ]);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_created', 'panel_user', (int) $panelDb->lastInsertId(), $username);
+            redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_created'), 'success');
+        } catch (PDOException $e) {
+            redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('username_taken'), 'error');
+        }
+    }
+
+    if ($action === 'update') {
+        $resellerId = (int) ($_POST['reseller_id'] ?? 0);
+        $fullName = trim($_POST['full_name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $userQuota = $_POST['user_quota'] !== '' ? (int) $_POST['user_quota'] : null;
+        $canManagePlans = isset($_POST['can_manage_plans']) ? 1 : 0;
+        $canDelete = isset($_POST['can_delete_accounts']) ? 1 : 0;
+        $newPassword = $_POST['password'] ?? '';
+
+        $stmt = $panelDb->prepare(
+            'UPDATE panel_users SET full_name=:fn, email=:em, user_quota=:quota, can_manage_plans=:cmp, can_delete_accounts=:cda
+             WHERE id=:id AND role_id = (SELECT id FROM roles WHERE name = "reseller")'
+        );
+        $stmt->execute(['fn'=>$fullName,'em'=>$email,'quota'=>$userQuota,'cmp'=>$canManagePlans,'cda'=>$canDelete,'id'=>$resellerId]);
+
+        if ($newPassword !== '' && strlen($newPassword) >= 6) {
+            $panelDb->prepare('UPDATE panel_users SET password_hash=:p WHERE id=:id')
+                ->execute(['p'=>password_hash($newPassword, PASSWORD_BCRYPT), 'id'=>$resellerId]);
+        }
+
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_updated', 'panel_user', $resellerId, null);
+        redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('changes_saved'), 'success');
+    }
+
+    if ($action === 'toggle_active') {
+        $resellerId = (int) ($_POST['reseller_id'] ?? 0);
+        $panelDb->prepare('UPDATE panel_users SET is_active = NOT is_active WHERE id = :id')->execute(['id' => $resellerId]);
+        redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_toggled'), 'success');
+    }
+
+    if ($action === 'delete') {
+        $resellerId = (int) ($_POST['reseller_id'] ?? 0);
+        $countStmt = $panelDb->prepare('SELECT COUNT(*) FROM accounts WHERE owner_id = :id');
+        $countStmt->execute(['id' => $resellerId]);
+        if ((int) $countStmt->fetchColumn() > 0) {
+            redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_has_accounts'), 'error');
+        }
+        $panelDb->prepare('DELETE FROM panel_users WHERE id = :id')->execute(['id' => $resellerId]);
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_deleted', 'panel_user', $resellerId, null);
+        redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_deleted'), 'success');
+    }
+}
+
+$resellers = $panelDb->query(
+    "SELECT pu.*, (SELECT COUNT(*) FROM accounts WHERE owner_id = pu.id) AS account_count
+     FROM panel_users pu
+     WHERE pu.role_id = (SELECT id FROM roles WHERE name = 'reseller')
+     ORDER BY pu.created_at DESC"
+)->fetchAll();
+
+require_once __DIR__ . '/../includes/layout_header.php';
+?>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title"><?php echo __('resellers'); ?></h2>
+            <div class="card-subtitle"><?php echo count($resellers); ?> <?php echo __("resellers_registered"); ?></div>
+        </div>
+        <button class="btn btn-primary" data-modal-open="modal-create-reseller"><?php echo __('add_reseller'); ?></button>
+    </div>
+
+    <?php if (empty($resellers)): ?>
+        <div class="empty-state"><div class="icon"><?php echo icon('user-star'); ?></div><?php echo __('no_reseller_yet'); ?></div>
+    <?php else: ?>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th><?php echo __('username_label'); ?></th><th><?php echo __('name_email'); ?></th><th><?php echo __('account_quota'); ?></th><th><?php echo __('plan_access'); ?></th><th><?php echo __('delete_account_label'); ?></th><th><?php echo __('status_label'); ?></th><th><?php echo __('actions'); ?></th></tr>
+                </thead>
+                <tbody>
+                <?php foreach ($resellers as $r): ?>
+                    <tr>
+                        <td class="mono"><?php echo e($r['username']); ?></td>
+                        <td><?php echo e($r['full_name']) ?: '-'; ?><br><span class="text-muted" style="font-size:.78rem;"><?php echo e($r['email']); ?></span></td>
+                        <td class="mono"><?php echo $r['account_count']; ?> / <?php echo $r['user_quota'] ?? '∞'; ?></td>
+                        <td><?php echo $r['can_manage_plans'] ? '<span class="text-success">' . __('has') . '</span>' : '<span class="text-muted">' . __('has_not') . '</span>'; ?></td>
+                        <td><?php echo $r['can_delete_accounts'] ? '<span class="text-success">' . __('has') . '</span>' : '<span class="text-muted">' . __('has_not') . '</span>'; ?></td>
+                        <td>
+                            <form method="POST" style="display:inline;">
+                                <?php echo csrfField(); ?>
+                                <input type="hidden" name="action" value="toggle_active">
+                                <input type="hidden" name="reseller_id" value="<?php echo $r['id']; ?>">
+                                <button type="submit" class="badge status-<?php echo $r['is_active'] ? 'active' : 'disabled'; ?>" style="border:none;cursor:pointer;">
+                                    <span class="dot"></span><?php echo $r['is_active'] ? __('active') : __('inactive'); ?>
+                                </button>
+                            </form>
+                        </td>
+                        <td>
+                            <div class="btn-group">
+                                <button class="btn btn-secondary btn-sm" data-modal-open="edit-reseller-<?php echo $r['id']; ?>"><?php echo __('edit'); ?></button>
+                                <form method="POST" data-confirm="<?php echo __e('confirm_delete_reseller', ['name' => e($r['username'])]); ?>">
+                                    <?php echo csrfField(); ?>
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="reseller_id" value="<?php echo $r['id']; ?>">
+                                    <button type="submit" class="btn btn-danger btn-sm"><?php echo __('delete'); ?></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="modal-overlay" id="modal-create-reseller">
+    <div class="modal-box">
+        <div class="modal-box-header"><h3><?php echo __('new_reseller'); ?></h3><button class="modal-close" data-modal-close>&times;</button></div>
+        <form method="POST">
+            <?php echo csrfField(); ?>
+            <input type="hidden" name="action" value="create">
+            <div class="form-row">
+                <div class="form-group"><label class="form-label"><?php echo __('username_req'); ?></label><input type="text" name="username" class="form-control" required></div>
+                <div class="form-group"><label class="form-label"><?php echo __('password_req'); ?></label><input type="text" name="password" class="form-control" required></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label"><?php echo __('full_name_label'); ?></label><input type="text" name="full_name" class="form-control"></div>
+                <div class="form-group"><label class="form-label"><?php echo __('email'); ?></label><input type="email" name="email" class="form-control"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label"><?php echo __('account_quota_count'); ?></label>
+                <input type="number" name="user_quota" class="form-control" min="0" placeholder="<?php echo __e('empty_unlimited'); ?>">
+            </div>
+            <div class="form-group form-check"><input type="checkbox" name="can_manage_plans" id="cmp-new"><label for="cmp-new"><?php echo __('can_manage_plans_label'); ?></label></div>
+            <div class="form-group form-check"><input type="checkbox" name="can_delete_accounts" id="cda-new"><label for="cda-new"><?php echo __('can_delete_accounts'); ?></label></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;"><?php echo __('create_reseller_label'); ?></button>
+        </form>
+    </div>
+</div>
+
+<?php foreach ($resellers as $r): ?>
+<div class="modal-overlay" id="edit-reseller-<?php echo $r['id']; ?>">
+    <div class="modal-box">
+        <div class="modal-box-header"><h3>ویرایش <span class="mono"><?php echo e($r['username']); ?></span></h3><button class="modal-close" data-modal-close>&times;</button></div>
+        <form method="POST">
+            <?php echo csrfField(); ?>
+            <input type="hidden" name="action" value="update">
+            <input type="hidden" name="reseller_id" value="<?php echo $r['id']; ?>">
+            <div class="form-group"><label class="form-label"><?php echo __('new_password'); ?></label><input type="text" name="password" class="form-control" placeholder="<?php echo __e('leave_empty_to_keep'); ?>"></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label"><?php echo __('full_name_label'); ?></label><input type="text" name="full_name" class="form-control" value="<?php echo e($r['full_name']); ?>"></div>
+                <div class="form-group"><label class="form-label"><?php echo __('email'); ?></label><input type="email" name="email" class="form-control" value="<?php echo e($r['email']); ?>"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label"><?php echo __('account_quota_count'); ?></label>
+                <input type="number" name="user_quota" class="form-control" min="0" value="<?php echo e((string) $r['user_quota']); ?>" placeholder="<?php echo __e('empty_unlimited'); ?>">
+            </div>
+            <div class="form-group form-check"><input type="checkbox" name="can_manage_plans" id="cmp-<?php echo $r['id']; ?>" <?php echo $r['can_manage_plans']?'checked':''; ?>><label for="cmp-<?php echo $r['id']; ?>"><?php echo __('can_manage_plans_label'); ?></label></div>
+            <div class="form-group form-check"><input type="checkbox" name="can_delete_accounts" id="cda-<?php echo $r['id']; ?>" <?php echo $r['can_delete_accounts']?'checked':''; ?>><label for="cda-<?php echo $r['id']; ?>"><?php echo __('can_delete_accounts'); ?></label></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;"><?php echo __('save_changes'); ?></button>
+        </form>
+    </div>
+</div>
+<?php endforeach; ?>
+
+<?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>

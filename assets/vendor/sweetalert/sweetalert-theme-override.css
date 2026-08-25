@@ -1,0 +1,72 @@
+/* =====================================================================
+   sweetalert-theme-override.css
+   هماهنگ‌سازی ظاهر SweetAlert2 با تم Dark/Signal پروژه HD Radius
+   این فایل بعد از sweetalert.css لود می‌شود تا استایل پیش‌فرض را override کند.
+   ===================================================================== */
+
+.swal2-popup {
+    background: #161e2a !important;
+    color: #e8edf3 !important;
+    border-radius: 16px !important;
+    border: 1px solid #303d4e;
+    font-family: -apple-system, 'Segoe UI', 'Vazirmatn', 'Tahoma', sans-serif !important;
+    direction: rtl;
+}
+
+.swal2-title { color: #e8edf3 !important; font-size: 1.15rem !important; }
+.swal2-html-container { color: #8b97a8 !important; font-size: 0.92rem !important; }
+
+.swal2-confirm {
+    background: #22d3ee !important;
+    color: #06222a !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+.swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(34,211,238,0.25) !important; }
+
+.swal2-cancel {
+    background: #1c2530 !important;
+    color: #e8edf3 !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+.swal2-cancel:focus { box-shadow: 0 0 0 3px rgba(255,255,255,0.1) !important; }
+
+.swal2-deny {
+    background: #f43f5e !important;
+    color: #fff !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+/* رنگ آیکون‌های هشدار/موفقیت/خطا هماهنگ با پالت پروژه */
+.swal2-icon.swal2-warning { border-color: #f59e0b !important; color: #f59e0b !important; }
+.swal2-icon.swal2-error   { border-color: #f43f5e !important; color: #f43f5e !important; }
+.swal2-icon.swal2-success { border-color: #34d399 !important; color: #34d399 !important; }
+.swal2-icon.swal2-success [class^='swal2-success-line'] { background-color: #34d399 !important; }
+.swal2-icon.swal2-success .swal2-success-ring { border-color: rgba(52,211,153,0.3) !important; }
+.swal2-icon.swal2-info    { border-color: #22d3ee !important; color: #22d3ee !important; }
+.swal2-icon.swal2-question { border-color: #a78bfa !important; color: #a78bfa !important; }
+
+.swal2-input, .swal2-textarea, .swal2-select {
+    background: #131a23 !important;
+    border: 1px solid #303d4e !important;
+    color: #e8edf3 !important;
+    border-radius: 8px !important;
+}
+.swal2-input:focus, .swal2-textarea:focus {
+    border-color: #22d3ee !important;
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.15) !important;
+}
+
+.swal2-validation-message { background: #3a1c24 !important; color: #fee2e2 !important; }
+
+.swal2-timer-progress-bar { background: rgba(34,211,238,0.4) !important; }
+
+.swal2-backdrop-show, .swal2-backdrop-hide { background: rgba(5,8,12,0.7) !important; }
+
+.swal2-close { color: #5a6776 !important; }
+.swal2-close:hover { color: #e8edf3 !important; }
