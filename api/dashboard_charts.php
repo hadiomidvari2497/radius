@@ -1,0 +1,178 @@
+<?php
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/account_helpers.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+if (!isLoggedIn()) {
+    http_response_code(401);
+    echo json_encode(['error' => 'unauthorized']);
+    exit;
+}
+
+$panelDb = getPanelDB();
+$radiusDb = getRadiusDB();
+$ownerFilter = ownershipFilter('a');
+
+$response = [];
+
+// آمار کلی اکانت‌ها
+$sql = "SELECT a.status, a.plan_expires_at, a.used_upload_mb, a.used_download_mb,
+               p.upload_limit_mb, p.download_limit_mb, p.total_limit_mb
+        FROM accounts a
+        LEFT JOIN plans p ON p.id = a.plan_id
+        WHERE {$ownerFilter['sql']}";
+$stmt = $panelDb->prepare($sql);
+$stmt->execute($ownerFilter['params']);
+$allAccounts = $stmt->fetchAll();
+
+$total = count($allAccounts);
+$activeCount = 0;
+$disabledCount = 0;
+$expiredCount = 0;
+$suspendedCount = 0;
+$now = time();
+
+foreach ($allAccounts as $acc) {
+    $effStatus = $acc['status'];
+    if ($effStatus !== 'disabled' && !empty($acc['plan_expires_at']) && strtotime($acc['plan_expires_at']) < $now) {
+        $effStatus = 'expired';
+    } elseif ($effStatus !== 'disabled' && $effStatus !== 'expired') {
+        $used = (float) $acc['used_upload_mb'] + (float) $acc['used_download_mb'];
+        $limit = $acc['total_limit_mb'] ?? null;
+        if ($limit === null && $acc['upload_limit_mb'] !== null && $acc['download_limit_mb'] !== null) {
+            $limit = (float) $acc['upload_limit_mb'] + (float) $acc['download_limit_mb'];
+        }
+        if ($limit !== null && $limit > 0 && $used >= $limit) {
+            $effStatus = 'suspended';
+        }
+    }
+
+    switch ($effStatus) {
+        case 'active':    $activeCount++; break;
+        case 'disabled':  $disabledCount++; break;
+        case 'expired':   $expiredCount++; break;
+        case 'suspended': $suspendedCount++; break;
+        default:          $activeCount++; break;
+    }
+}
+
+$response['total'] = $total;
+$response['active_count'] = $activeCount;
+$response['disabled_count'] = $disabledCount;
+$response['expired_count'] = $expiredCount;
+$response['suspended_count'] = $suspendedCount;
+
+// آمار ترافیک
+$sql = "SELECT COALESCE(SUM(used_upload_mb), 0) AS total_upload, COALESCE(SUM(used_download_mb), 0) AS total_download
+        FROM accounts a WHERE {$ownerFilter['sql']}";
+$stmt = $panelDb->prepare($sql);
+$stmt->execute($ownerFilter['params']);
+$usageStats = $stmt->fetch();
+
+$response['total_upload'] = formatMB((float) $usageStats['total_upload']);
+$response['total_download'] = formatMB((float) $usageStats['total_download']);
+$response['total_upload_mb'] = (float) $usageStats['total_upload'];
+$response['total_download_mb'] = (float) $usageStats['total_download'];
+
+// کاربران آنلاین
+if (isAdmin()) {
+    $visibleUsernames = array_column($panelDb->query('SELECT username FROM accounts')->fetchAll(), 'username');
+} else {
+    $stmt = $panelDb->prepare('SELECT username FROM accounts WHERE owner_id = :uid');
+    $stmt->execute(['uid' => $_SESSION['user_id']]);
+    $visibleUsernames = array_column($stmt->fetchAll(), 'username');
+}
+
+$onlineCount = 0;
+if (!empty($visibleUsernames)) {
+    $placeholders = implode(',', array_fill(0, count($visibleUsernames), '?'));
+    $stmt = $radiusDb->prepare("SELECT COUNT(*) AS c FROM radacct WHERE acctstoptime IS NULL AND username IN ($placeholders)");
+    $stmt->execute($visibleUsernames);
+    $onlineCount = (int) $stmt->fetch()['c'];
+}
+
+$response['online_count'] = $onlineCount;
+
+// رشد اکانت‌ها در ۷ روز اخیر (فقط ادمین)
+if (isAdmin()) {
+    $growthStmt = $panelDb->query(
+        "SELECT DATE(created_at) AS day, COUNT(*) AS c
+         FROM accounts WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+         GROUP BY DATE(created_at) ORDER BY day ASC"
+    );
+    $growthRaw = $growthStmt->fetchAll();
+    $growthMap = [];
+    foreach ($growthRaw as $g) $growthMap[$g['day']] = (int) $g['c'];
+    $growthDays = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $d = date('Y-m-d', strtotime("-{$i} days"));
+        $growthDays[] = ['day' => $d, 'count' => $growthMap[$d] ?? 0];
+    }
+    $response['growth'] = $growthDays;
+    $response['growth_max'] = max(1, max(array_column($growthDays, 'count')));
+
+    // توزیع وضعیت برای نمودار دونات
+    $response['status_distribution'] = [
+        'active' => $activeCount,
+        'disabled' => $disabledCount,
+        'expired' => $expiredCount,
+        'suspended' => $suspendedCount
+    ];
+
+    // آمار ریسلرها
+    $resellerStats = $panelDb->query(
+        "SELECT COUNT(*) AS total, SUM(is_active = 1) AS active_count
+         FROM panel_users WHERE role_id = (SELECT id FROM roles WHERE name = 'reseller')"
+    )->fetch();
+    $response['reseller_total'] = (int) $resellerStats['total'];
+    $response['reseller_active'] = (int) $resellerStats['active_count'];
+
+    // آمار NAS و پلن
+    $response['nas_count'] = (int) $panelDb->query('SELECT COUNT(*) FROM nas_devices')->fetchColumn();
+    $response['plan_count'] = (int) $panelDb->query('SELECT COUNT(*) FROM plans WHERE is_active = 1')->fetchColumn();
+
+    // quota ریسلر
+    $quota = checkUserQuota();
+    $response['quota_used'] = $quota['used'];
+    $response['quota_total'] = $quota['quota'];
+    $response['quota_percent'] = $quota['quota'] !== null ? usagePercent($quota['used'], $quota['quota']) : 0;
+}
+
+// هشدارهای نزدیک به سقف
+$sql = "SELECT a.username, a.used_upload_mb, a.used_download_mb, p.upload_limit_mb, p.download_limit_mb, p.total_limit_mb, a.plan_expires_at
+        FROM accounts a
+        LEFT JOIN plans p ON p.id = a.plan_id
+        WHERE {$ownerFilter['sql']} AND a.status = 'active' AND p.id IS NOT NULL
+        ORDER BY a.updated_at DESC LIMIT 200";
+$stmt = $panelDb->prepare($sql);
+$stmt->execute($ownerFilter['params']);
+$rows = $stmt->fetchAll();
+
+$warnThreshold = 0.85;
+$nearLimitAccounts = [];
+foreach ($rows as $row) {
+    $used = (float) $row['used_upload_mb'] + (float) $row['used_download_mb'];
+    $limit = $row['total_limit_mb'] ?? (
+        ($row['upload_limit_mb'] !== null && $row['download_limit_mb'] !== null)
+            ? ($row['upload_limit_mb'] + $row['download_limit_mb']) : null
+    );
+    $daysLeft = $row['plan_expires_at'] ? (strtotime($row['plan_expires_at']) - time()) / 86400 : null;
+
+    if (($limit !== null && $used >= $limit * $warnThreshold) || ($daysLeft !== null && $daysLeft <= 3 && $daysLeft >= 0)) {
+        $nearLimitAccounts[] = [
+            'username' => $row['username'],
+            'percent' => $limit ? usagePercent($used, $limit) : null,
+            'days_left' => $daysLeft !== null ? (int) floor($daysLeft) : null,
+        ];
+    }
+    if (count($nearLimitAccounts) >= 8) break;
+}
+
+$response['near_limit_count'] = count($nearLimitAccounts);
+$response['near_limit_accounts'] = $nearLimitAccounts;
+
+echo json_encode($response, JSON_UNESCAPED_UNICODE);
