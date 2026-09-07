@@ -21,7 +21,8 @@ $accounts = $db->query(
 )->fetchAll();
 
 foreach ($accounts as $acc) {
-    $usage = calculateUsageFromRadacct($acc['username']);
+    $sinceDate = $acc['plan_assigned_at'] ?? date('Y-m-d H:i:s', strtotime('-30 days'));
+    $usage = calculateUsageFromRadacct($acc['username'], $sinceDate);
     $upd = $db->prepare('UPDATE accounts SET used_upload_mb = :up, used_download_mb = :down WHERE id = :id');
     $upd->execute(['up' => $usage['upload_mb'], 'down' => $usage['download_mb'], 'id' => $acc['id']]);
 

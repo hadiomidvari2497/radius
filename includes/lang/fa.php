@@ -696,6 +696,9 @@ return [
     'select_placeholder2' => 'انتخاب کنید',
     'bulk_renewed_msg' => ':success اکانت با موفقیت تمدید شد. ',
     'bulk_assign_plan_msg' => 'پلن :plan به :count اکانت اختصاص یافت.',
+    'bulk_create_accounts' => 'ساخت دسته‌جمعی اکانت',
+    'bulk_create_subtitle' => 'ساخت چندین اکانت با وارد کردن لیست (هر خط یک اکانت)',
+    'one_per_line' => 'هر خط یک اکانت',
 
     'cancel_clear_plan_full' => 'لغو کامل و تخلیه پلن کاربر',
     'confirm_renew_plan' => 'تایید و تمدید پلن فعلی',

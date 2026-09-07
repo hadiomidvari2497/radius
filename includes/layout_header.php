@@ -78,6 +78,9 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             <a href="<?php echo APP_BASE_URL; ?>/pages/accounts.php" class="nav-link <?php echo $currentPage === 'accounts.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('users'); ?></span> <?php echo __('nav.accounts'); ?>
             </a>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/bulk_create.php" class="nav-link <?php echo $currentPage === 'bulk_create.php' ? 'active' : ''; ?>">
+                <span class="icon">📦</span> <?php echo __('bulk_create_accounts'); ?>
+            </a>
             <a href="<?php echo APP_BASE_URL; ?>/pages/groups.php" class="nav-link <?php echo $currentPage === 'groups.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('folders'); ?></span> <?php echo __('nav.groups'); ?>
             </a>
