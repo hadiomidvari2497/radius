@@ -18,11 +18,24 @@ if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
     exit;
 }
 
+// مسیر ثابت cron
+$cronScript = '/var/www/html/cron/check_usage.php';
+
+if (!is_file($cronScript)) {
+    echo json_encode([
+        'success' => false,
+        'message' => 'فایل cron یافت نشد: ' . $cronScript
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 // اجرای cron در پس‌زمینه
-$cmd = 'php ' . __DIR__ . '/../cron/check_usage.php >> /var/log/radius-panel-cron.log 2>&1 &';
+$logFile = '/var/log/radius-panel-cron.log';
+$cmd = 'php ' . escapeshellarg($cronScript) . ' >> ' . escapeshellarg($logFile) . ' 2>&1 &';
 $output = shell_exec($cmd);
 
 echo json_encode([
     'success' => true,
-    'message' => 'Cron در پس‌زمینه آغاز شد. نتیجه در لاگ‌ها قابل مشاهده خواهد بود.'
+    'message' => 'Cron در پس‌زمینه آغاز شد. نتیجه در لاگ‌ها قابل مشاهده خواهد بود.',
+    'script' => $cronScript
 ], JSON_UNESCAPED_UNICODE);
