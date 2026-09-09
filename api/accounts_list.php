@@ -69,16 +69,9 @@ $stmt = $panelDb->prepare($sql);
 $stmt->execute($params);
 $accounts = $stmt->fetchAll();
 
-// Auto-sync usage from radacct (fills the usage bar even without cron)
-$radiusDb = getRadiusDB();
-foreach ($accounts as &$acc) {
-    $usage = calculateUsageFromRadacct($acc['username']);
-    $panelDb->prepare('UPDATE accounts SET used_upload_mb = :up, used_download_mb = :down WHERE id = :id')
-        ->execute(['up' => $usage['upload_mb'], 'down' => $usage['download_mb'], 'id' => $acc['id']]);
-    $acc['used_upload_mb'] = $usage['upload_mb'];
-    $acc['used_download_mb'] = $usage['download_mb'];
-}
-unset($acc);
+// NOTICE: Auto-sync removed - it was overwriting manual traffic resets on every page load.
+// Usage is now updated ONLY by cron job (cron/check_usage.php) which respects plan_assigned_at.
+// If you need real-time usage, use the "Refresh" button or wait for cron (every 5 min by default).
 
 
 
