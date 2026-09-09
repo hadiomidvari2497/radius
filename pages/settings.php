@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && hasPermission('settings.manage')) {
         'usage_check_interval_minutes' => $_POST['usage_check_interval_minutes'] ?? '5',
         'warn_usage_threshold_percent' => $_POST['warn_usage_threshold_percent'] ?? '85',
         'date_format' => $_POST['date_format'] ?? 'gregorian',
+        'cron_script_path' => $_POST['cron_script_path'] ?? '',
     ];
     foreach ($settings as $k => $v) {
         setSetting($k, $v);
@@ -66,7 +67,11 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 </select>
                 <div class="form-hint"><?php echo __('all_dates_note'); ?></div>
             </div>
-            <div class="form-group"></div>
+            <div class="form-group">
+                <label class="form-label"><?php echo __('cron_script_path'); ?></label>
+                <input type="text" name="cron_script_path" class="form-control" value="<?php echo e($cfg['cron_script_path'] ?? ''); ?>" placeholder="/var/www/html/cron/check_usage.php">
+                <div class="form-hint"><?php echo __('cron_script_path_hint'); ?></div>
+            </div>
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;"><?php echo __('save_settings'); ?></button>
     </form>

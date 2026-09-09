@@ -343,6 +343,8 @@ return [
     'failed' => 'ناموفق',
     'unknown' => 'نامشخص',
     'status' => 'وضعیت',
+    'cron_script_path' => 'مسیر اسکریپت Cron',
+    'cron_script_path_hint' => 'مسیر کامل فایل check_usage.php (مثال: /var/www/html/cron/check_usage.php). اگر خالی باشد، مسیر خودکار تلاش می‌شود.',
     'accounts_only_from_export' => 'فقط اکانت‌ها (از فایل export_accounts)',
     'actions' => 'عملیات',
     'active_accounts' => 'اکانت‌های فعال',
