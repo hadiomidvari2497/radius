@@ -120,6 +120,9 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             <a href="<?php echo APP_BASE_URL; ?>/pages/server_status.php" class="nav-link <?php echo $currentPage === 'server_status.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('server'); ?></span> <?php echo __('nav.server_status'); ?>
             </a>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/cron_monitor.php" class="nav-link <?php echo $currentPage === 'cron_monitor.php' ? 'active' : ''; ?>">
+                <span class="icon"><?php echo icon('refresh'); ?></span> <?php echo __('cron_monitor'); ?>
+            </a>
             <?php endif; ?>
             <?php if (hasPermission('api.manage')): ?>
             <a href="<?php echo APP_BASE_URL; ?>/pages/api_tokens.php" class="nav-link <?php echo $currentPage === 'api_tokens.php' ? 'active' : ''; ?>">

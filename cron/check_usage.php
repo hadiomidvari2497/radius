@@ -8,6 +8,10 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/notification_helper.php';
 require_once __DIR__ . '/../includes/radius_sync.php';
+require_once __DIR__ . '/../includes/settings_helper.php';
+
+$startTime = microtime(true);
+$memStart = memory_get_usage();
 
 $db = getPanelDB();
 $interval = (int)(getSetting('usage_check_interval_minutes') ?: 5);
@@ -19,6 +23,9 @@ $accounts = $db->query(
      LEFT JOIN plans p ON p.id = a.plan_id
      WHERE a.status IN ("active","suspended")'
 )->fetchAll();
+
+$suspendedCount = 0;
+$expiredCount = 0;
 
 foreach ($accounts as $acc) {
     $sinceDate = $acc['plan_assigned_at'] ?? date('Y-m-d H:i:s', strtotime('-30 days'));
@@ -35,15 +42,30 @@ foreach ($accounts as $acc) {
     if ($limit && $limit > 0 && $used >= $limit && $acc['status'] === 'active') {
         $db->prepare('UPDATE accounts SET status = "suspended" WHERE id = :id')->execute(['id' => $acc['id']]);
         setAccountRadiusEnabled($acc['username'], false);
+        $suspendedCount++;
     }
 
     if ($acc['plan_expires_at'] && strtotime($acc['plan_expires_at']) < time() && $acc['status'] === 'active') {
         $db->prepare('UPDATE accounts SET status = "expired" WHERE id = :id')->execute(['id' => $acc['id']]);
         setAccountRadiusEnabled($acc['username'], false);
+        $expiredCount++;
     }
 }
 
 // Check and create warnings
 checkAndCreateWarnings();
 
-echo date('Y-m-d H:i:s') . " - Usage check completed.\n";
+$durationMs = (int) round((microtime(true) - $startTime) * 1000);
+$memUsed = (int) round((memory_get_usage() - $memStart) / 1024 / 1024, 2);
+
+// Save cron execution stats
+$now = date('Y-m-d H:i:s');
+setSetting('cron_last_run', $now);
+setSetting('cron_last_status', 'success');
+setSetting('cron_last_duration_ms', (string)$durationMs);
+setSetting('cron_accounts_processed', (string)count($accounts));
+setSetting('cron_suspended_count', (string)$suspendedCount);
+setSetting('cron_expired_count', (string)$expiredCount);
+setSetting('cron_memory_mb', (string)$memUsed);
+
+echo $now . " - Usage check completed. Accounts: " . count($accounts) . ", Suspended: $suspendedCount, Expired: $expiredCount, Duration: ${durationMs}ms, Memory: ${memUsed}MB\n";
