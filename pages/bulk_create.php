@@ -1,5 +1,5 @@
 <?php
-// pages/bulk_create.php — ساخت دسته‌جمعی اکانت از لیست متن
+// pages/bulk_create.php — ساخت دسته‌جمعی اکانت (CSV + Generator)
 require_once __DIR__ . '/../includes/account_helpers.php';
 require_once __DIR__ . '/../includes/radius_sync.php';
 
@@ -15,107 +15,219 @@ $message = ''; $messageType = 'info';
 $groups = getOwnGroups();
 $plans = getAssignablePlans();
 
+function generateUsername($prefix, $useNumber, $digits, $start, $index): string {
+    if (!$useNumber) return $prefix;
+    $num = $start + $index;
+    return $prefix . str_pad((string)$num, $digits, '0', STR_PAD_LEFT);
+}
+
+function generatePassword($type, $length): string {
+    $chars = '';
+    if ($type === 'letters' || $type === 'mixed') $chars .= 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if ($type === 'numbers' || $type === 'mixed') $chars .= '0123456789';
+    if ($type === 'mixed') $chars .= '!@#$%^&*';
+    if ($chars === '') $chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    $pass = '';
+    for ($i = 0; $i < $length; $i++) {
+        $pass .= $chars[random_int(0, strlen($chars) - 1)];
+    }
+    return $pass;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? '')) {
-    $raw = trim($_POST['accounts_list'] ?? '');
+    $mode = $_POST['mode'] ?? 'csv';
     $defaultGroupId = !empty($_POST['group_id']) ? (int)$_POST['group_id'] : null;
     $defaultPlanId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
-
-    $lines = array_filter(array_map('trim', explode("\n", $raw)), 'strlen');
     $success = 0; $fail = 0; $errors = [];
 
-    foreach ($lines as $lineNum => $line) {
-        $parts = str_getcsv($line, ',');
-        $username = trim($parts[0] ?? '');
-        $password = trim($parts[1] ?? '');
-        $fullName = trim($parts[2] ?? '');
-        $mobile = trim($parts[3] ?? '');
-        $groupId = !empty($parts[4]) ? (int)$parts[4] : $defaultGroupId;
-        $planId = !empty($parts[5]) ? (int)$parts[5] : $defaultPlanId;
-        $note = trim($parts[6] ?? '');
+    if ($mode === 'generate') {
+        $prefix = trim($_POST['prefix'] ?? '');
+        $useNumber = isset($_POST['use_number']);
+        $digits = max(1, min(6, (int)($_POST['digits'] ?? 4)));
+        $start = max(0, (int)($_POST['start'] ?? 1));
+        $passType = $_POST['pass_type'] ?? 'mixed';
+        $passLen = max(6, min(32, (int)($_POST['pass_len'] ?? 10)));
+        $count = max(1, min(5000, (int)($_POST['count'] ?? 10)));
+        $fullName = trim($_POST['full_name'] ?? '');
+        $mobile = trim($_POST['mobile'] ?? '');
+        $note = trim($_POST['note'] ?? 'ساخت دسته‌جمعی خودکار');
 
-        if ($username === '' || $password === '') {
-            $fail++;
-            $errors[] = "خط  " . ($lineNum + 1) . ": نام کاربری یا رمز عبور خالی است.";
-            continue;
-        }
-        if (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) {
-            $fail++;
-            $errors[] = "خط  " . ($lineNum + 1) . ": نام کاربری «{$username}» فرمت نامعتبر دارد.";
-            continue;
-        }
+        for ($i = 0; $i < $count; $i++) {
+            $username = generateUsername($prefix, $useNumber, $digits, $start, $i);
+            $password = generatePassword($passType, $passLen);
 
-        $quota = checkUserQuota();
-        if (!$quota['allowed']) {
-            $fail++;
-            $errors[] = "خط  " . ($lineNum + 1) . ": سهمیه ساخت اکانت تکمیل شده است.";
-            continue;
-        }
-
-        $check = $panelDb->prepare('SELECT id FROM accounts WHERE username = :u');
-        $check->execute(['u' => $username]);
-        if ($check->fetch()) {
-            $fail++;
-            $errors[] = "خط  " . ($lineNum + 1) . ": نام کاربری «{$username}» قبلاً ثبت شده است.";
-            continue;
-        }
-
-        $planExpiresAt = null;
-        $plan = null;
-        if ($planId) {
-            $planStmt = $panelDb->prepare('SELECT * FROM plans WHERE id = :id');
-            $planStmt->execute(['id' => $planId]);
-            $plan = $planStmt->fetch();
-            if ($plan) {
-                $planExpiresAt = $plan['duration_days'] > 0
-                    ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days"))
-                    : null;
+            $quota = checkUserQuota();
+            if (!$quota['allowed']) {
+                $fail++;
+                $errors[] = "اکانت $username: سهمیه ساخت اکانت تکمیل شده است.";
+                break;
             }
-        }
 
-        try {
-            $panelDb->beginTransaction();
-            $insert = $panelDb->prepare(
-                'INSERT INTO accounts (username, owner_id, group_id, plan_id, full_name, mobile, note, status, plan_assigned_at, plan_expires_at)
-                 VALUES (:username, :owner_id, :group_id, :plan_id, :full_name, :mobile, :note, "active", :assigned_at, :expires_at)'
-            );
-            $insert->execute([
-                'username'    => $username,
-                'owner_id'    => $_SESSION['user_id'],
-                'group_id'    => $groupId,
-                'plan_id'     => $planId,
-                'full_name'   => $fullName,
-                'mobile'      => $mobile,
-                'note'        => $note ?: 'ساخت دسته‌جمعی',
-                'assigned_at' => date('Y-m-d H:i:s'),
-                'expires_at'  => $planExpiresAt,
-            ]);
-            $accountId = (int) $panelDb->lastInsertId();
+            $check = $panelDb->prepare('SELECT id FROM accounts WHERE username = :u');
+            $check->execute(['u' => $username]);
+            if ($check->fetch()) {
+                $fail++;
+                $errors[] = "اکانت $username: نام کاربری قبلاً ثبت شده است.";
+                continue;
+            }
 
-            if ($planId && $plan) {
-                $hist = $panelDb->prepare(
-                    'INSERT INTO account_plan_history (account_id, plan_id, plan_name_snapshot, assigned_by, expires_at, upload_limit_mb, download_limit_mb, total_limit_mb, note)
-                     VALUES (:aid, :pid, :pname, :by, :exp, :ul, :dl, :tl, :note)'
+            $planExpiresAt = null;
+            $plan = null;
+            if ($defaultPlanId) {
+                $planStmt = $panelDb->prepare('SELECT * FROM plans WHERE id = :id');
+                $planStmt->execute(['id' => $defaultPlanId]);
+                $plan = $planStmt->fetch();
+                if ($plan) {
+                    $planExpiresAt = $plan['duration_days'] > 0
+                        ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days"))
+                        : null;
+                }
+            }
+
+            try {
+                $panelDb->beginTransaction();
+                $insert = $panelDb->prepare(
+                    'INSERT INTO accounts (username, owner_id, group_id, plan_id, full_name, mobile, note, status, plan_assigned_at, plan_expires_at)
+                     VALUES (:username, :owner_id, :group_id, :plan_id, :full_name, :mobile, :note, "active", :assigned_at, :expires_at)'
                 );
-                $hist->execute([
-                    'aid' => $accountId, 'pid' => $planId, 'pname' => $plan['name'],
-                    'by' => $_SESSION['user_id'], 'exp' => $planExpiresAt,
-                    'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'],
-                    'note' => 'ساخت دسته‌جمعی',
+                $insert->execute([
+                    'username'    => $username,
+                    'owner_id'    => $_SESSION['user_id'],
+                    'group_id'    => $defaultGroupId,
+                    'plan_id'     => $defaultPlanId,
+                    'full_name'   => $fullName,
+                    'mobile'      => $mobile,
+                    'note'        => $note,
+                    'assigned_at' => date('Y-m-d H:i:s'),
+                    'expires_at'  => $planExpiresAt,
                 ]);
+                $accountId = (int) $panelDb->lastInsertId();
+
+                if ($defaultPlanId && $plan) {
+                    $hist = $panelDb->prepare(
+                        'INSERT INTO account_plan_history (account_id, plan_id, plan_name_snapshot, assigned_by, expires_at, upload_limit_mb, download_limit_mb, total_limit_mb, note)
+                         VALUES (:aid, :pid, :pname, :by, :exp, :ul, :dl, :tl, :note)'
+                    );
+                    $hist->execute([
+                        'aid' => $accountId, 'pid' => $defaultPlanId, 'pname' => $plan['name'],
+                        'by' => $_SESSION['user_id'], 'exp' => $planExpiresAt,
+                        'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'],
+                        'note' => 'ساخت دسته‌جمعی خودکار',
+                    ]);
+                }
+
+                $panelDb->commit();
+                syncAccountToRadius($username, $password);
+                if ($defaultPlanId && $plan) {
+                    setSimultaneousUse($username, (int)$plan['simultaneous_use']);
+                    setAccountExpiration($username, $planExpiresAt);
+                }
+                logActivity($_SESSION['user_id'], $_SESSION['username'], 'bulk_account_created', 'account', $accountId, $username);
+                $success++;
+            } catch (Throwable $e) {
+                if ($panelDb->inTransaction()) $panelDb->rollBack();
+                $fail++;
+                $errors[] = "اکانت $username: " . $e->getMessage();
+            }
+        }
+    } else {
+        $raw = trim($_POST['accounts_list'] ?? '');
+        $lines = array_filter(array_map('trim', explode("\n", $raw)), 'strlen');
+
+        foreach ($lines as $lineNum => $line) {
+            $parts = str_getcsv($line, ',');
+            $username = trim($parts[0] ?? '');
+            $password = trim($parts[1] ?? '');
+            $fullName = trim($parts[2] ?? '');
+            $mobile = trim($parts[3] ?? '');
+            $groupId = !empty($parts[4]) ? (int)$parts[4] : $defaultGroupId;
+            $planId = !empty($parts[5]) ? (int)$parts[5] : $defaultPlanId;
+            $note = trim($parts[6] ?? '');
+
+            if ($username === '' || $password === '') {
+                $fail++;
+                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری یا رمز عبور خالی است.";
+                continue;
+            }
+            if (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) {
+                $fail++;
+                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری «{$username}» فرمت نامعتبر دارد.";
+                continue;
             }
 
-            $panelDb->commit();
-            syncAccountToRadius($username, $password);
-            if ($planId && $plan) {
-                setSimultaneousUse($username, (int)$plan['simultaneous_use']);
-                setAccountExpiration($username, $planExpiresAt);
+            $quota = checkUserQuota();
+            if (!$quota['allowed']) {
+                $fail++;
+                $errors[] = "خط " . ($lineNum + 1) . ": سهمیه ساخت اکانت تکمیل شده است.";
+                continue;
             }
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'bulk_account_created', 'account', $accountId, $username);
-            $success++;
-        } catch (Throwable $e) {
-            if ($panelDb->inTransaction()) $panelDb->rollBack();
-            $fail++;
-            $errors[] = "خط  " . ($lineNum + 1) . ": خطا در ساخت «{$username}» — " . $e->getMessage();
+
+            $check = $panelDb->prepare('SELECT id FROM accounts WHERE username = :u');
+            $check->execute(['u' => $username]);
+            if ($check->fetch()) {
+                $fail++;
+                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری «{$username}» قبلاً ثبت شده است.";
+                continue;
+            }
+
+            $planExpiresAt = null;
+            $plan = null;
+            if ($planId) {
+                $planStmt = $panelDb->prepare('SELECT * FROM plans WHERE id = :id');
+                $planStmt->execute(['id' => $planId]);
+                $plan = $planStmt->fetch();
+                if ($plan) {
+                    $planExpiresAt = $plan['duration_days'] > 0
+                        ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days"))
+                        : null;
+                }
+            }
+
+            try {
+                $panelDb->beginTransaction();
+                $insert = $panelDb->prepare(
+                    'INSERT INTO accounts (username, owner_id, group_id, plan_id, full_name, mobile, note, status, plan_assigned_at, plan_expires_at)
+                     VALUES (:username, :owner_id, :group_id, :plan_id, :full_name, :mobile, :note, "active", :assigned_at, :expires_at)'
+                );
+                $insert->execute([
+                    'username'    => $username,
+                    'owner_id'    => $_SESSION['user_id'],
+                    'group_id'    => $groupId,
+                    'plan_id'     => $planId,
+                    'full_name'   => $fullName,
+                    'mobile'      => $mobile,
+                    'note'        => $note ?: 'ساخت دسته‌جمعی',
+                    'assigned_at' => date('Y-m-d H:i:s'),
+                    'expires_at'  => $planExpiresAt,
+                ]);
+                $accountId = (int) $panelDb->lastInsertId();
+
+                if ($planId && $plan) {
+                    $hist = $panelDb->prepare(
+                        'INSERT INTO account_plan_history (account_id, plan_id, plan_name_snapshot, assigned_by, expires_at, upload_limit_mb, download_limit_mb, total_limit_mb, note)
+                         VALUES (:aid, :pid, :pname, :by, :exp, :ul, :dl, :tl, :note)'
+                    );
+                    $hist->execute([
+                        'aid' => $accountId, 'pid' => $planId, 'pname' => $plan['name'],
+                        'by' => $_SESSION['user_id'], 'exp' => $planExpiresAt,
+                        'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'],
+                        'note' => 'ساخت دسته‌جمعی',
+                    ]);
+                }
+
+                $panelDb->commit();
+                syncAccountToRadius($username, $password);
+                if ($planId && $plan) {
+                    setSimultaneousUse($username, (int)$plan['simultaneous_use']);
+                    setAccountExpiration($username, $planExpiresAt);
+                }
+                logActivity($_SESSION['user_id'], $_SESSION['username'], 'bulk_account_created', 'account', $accountId, $username);
+                $success++;
+            } catch (Throwable $e) {
+                if ($panelDb->inTransaction()) $panelDb->rollBack();
+                $fail++;
+                $errors[] = "خط " . ($lineNum + 1) . ": خطا در ساخت «{$username}» — " . $e->getMessage();
+            }
         }
     }
 
@@ -140,8 +252,15 @@ require_once __DIR__ . '/../includes/layout_header.php';
     </div>
     <?php if ($message): ?><div class="alert alert-<?php echo $messageType; ?>" style="margin:16px 20px 0;"><?php echo $message; ?></div><?php endif; ?>
 
-    <form method="POST" style="padding: 20px;">
+    <div class="tabs" role="tablist" style="border-bottom:1px solid var(--border); margin:0 20px;">
+        <button role="tab" class="tablink active" data-tab="csv" aria-selected="true"><?php echo __('bulk_csv_mode'); ?></button>
+        <button role="tab" class="tablink" data-tab="generate" aria-selected="false"><?php echo __('bulk_generate_mode'); ?></button>
+    </div>
+
+    <form method="POST" id="bulkForm" style="padding: 20px;">
         <?php echo csrfField(); ?>
+        <input type="hidden" name="mode" id="modeInput" value="csv">
+
         <div class="form-row">
             <div class="form-group">
                 <label class="form-label"><?php echo __('group'); ?> (پیش‌فرض برای همه)</label>
@@ -162,17 +281,163 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 </select>
             </div>
         </div>
-        <div class="form-group">
-            <label class="form-label"><?php echo __('accounts_list'); ?> <span class="text-muted">(<?php echo __('one_per_line'); ?>)</span></label>
-            <textarea name="accounts_list" class="form-control" rows="12" required placeholder="username,password,full_name,mobile,group_id,plan_id,note&#10;user1001,Pass1234,علی محمدی,09120000000,1,2,یاددشت&#10;user1002,Pass5678,رضا کریمی,09120000001,1,3," style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
-            <div class="form-hint">فرمت هر خط: <code>username,password,full_name,mobile,group_id,plan_id,note</code><br>
-            فیلدهای group_id و plan_id اختیاری هستند — اگر خالی باشند، از مقادیر پیش‌فرض بالا استفاده می‌شود. فیلد note هم اختیاری است.</div>
+
+        <!-- CSV Mode -->
+        <div id="tab-csv" class="tabpanel" role="tabpanel" style="display:block;">
+            <div class="form-group">
+                <label class="form-label"><?php echo __('accounts_list'); ?> <span class="text-muted">(<?php echo __('one_per_line'); ?>)</span></label>
+                <textarea name="accounts_list" class="form-control" rows="12" placeholder="username,password,full_name,mobile,group_id,plan_id,note&#10;user1001,Pass1234,علی محمدی,09120000000,1,2,یاددشت&#10;user1002,Pass5678,رضا کریمی,09120000001,1,3," style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
+                <div class="form-hint">فرمت هر خط: <code>username,password,full_name,mobile,group_id,plan_id,note</code><br>
+                فیلدهای group_id و plan_id اختیاری — اگر خالی باشند، از مقادیر پیش‌فرض بالا استفاده می‌شود. فیلد note هم اختیاری است.</div>
+            </div>
         </div>
+
+        <!-- Generate Mode -->
+        <div id="tab-generate" class="tabpanel" role="tabpanel" style="display:none;">
+            <fieldset style="border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
+                <legend style="font-weight:600; padding:0 8px;"><?php echo __('username_settings'); ?></legend>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label"><?php echo __('prefix'); ?></label>
+                        <input type="text" name="prefix" class="form-control" value="user" required maxlength="32" placeholder="مثال: user, vpn, test">
+                        <div class="form-hint">پیشوند ثابت نام کاربری. می‌تواند خالی باشد اگر عدد فعال باشد.</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                            <input type="checkbox" name="use_number" id="useNumber" checked onchange="toggleNumberFields()">
+                            <span><?php echo __('append_number'); ?></span>
+                        </label>
+                    </div>
+                </div>
+                <div class="form-row" id="numberFields">
+                    <div class="form-group">
+                        <label class="form-label"><?php echo __('number_digits'); ?></label>
+                        <input type="number" name="digits" class="form-control" value="4" min="1" max="6">
+                        <div class="form-hint">تعداد ارقام عدد (مثال: 4 → 0001, 0002)</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><?php echo __('start_number'); ?></label>
+                        <input type="number" name="start" class="form-control" value="1" min="0" max="999999">
+                        <div class="form-hint">عدد شروع (مثال: 100 → 0100, 0101)</div>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:8px;">
+                    <label class="form-label"><?php echo __('preview'); ?></label>
+                    <div id="usernamePreview" class="form-control" style="background:var(--surface); cursor:default; font-family:var(--font-mono);"></div>
+                </div>
+            </fieldset>
+
+            <fieldset style="border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
+                <legend style="font-weight:600; padding:0 8px;"><?php echo __('password_settings'); ?></legend>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label"><?php echo __('password_type'); ?></label>
+                        <select name="pass_type" class="form-control" id="passType">
+                            <option value="mixed"><?php echo __('pass_mixed'); ?></option>
+                            <option value="letters"><?php echo __('pass_letters'); ?></option>
+                            <option value="numbers"><?php echo __('pass_numbers'); ?></option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><?php echo __('password_length'); ?></label>
+                        <input type="number" name="pass_len" class="form-control" value="10" min="6" max="32">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:8px;">
+                    <label class="form-label"><?php echo __('preview'); ?></label>
+                    <div id="passwordPreview" class="form-control" style="background:var(--surface); cursor:default; font-family:var(--font-mono);"></div>
+                </div>
+            </fieldset>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label"><?php echo __('count'); ?></label>
+                    <input type="number" name="count" class="form-control" value="10" min="1" max="5000" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label"><?php echo __('full_name'); ?> (مشترک)</label>
+                    <input type="text" name="full_name" class="form-control" placeholder="اختیاری - برای همه اکانت‌ها">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label"><?php echo __('mobile'); ?> (مشترک)</label>
+                    <input type="text" name="mobile" class="form-control" placeholder="اختیاری - برای همه اکانت‌ها">
+                </div>
+                <div class="form-group">
+                    <label class="form-label"><?php echo __('note'); ?></label>
+                    <input type="text" name="note" class="form-control" value="ساخت دسته‌جمعی خودکار">
+                </div>
+            </div>
+        </div>
+
         <div class="btn-group">
             <button type="submit" class="btn btn-primary"><?php echo __('create_account_label'); ?> (<?php echo __('bulk_create_accounts'); ?>)</button>
-            <button type="button" class="btn btn-secondary" onclick="document.querySelector('textarea').value='';"><?php echo __('cancel'); ?></button>
+            <button type="button" class="btn btn-secondary" onclick="resetForm()"><?php echo __('cancel'); ?></button>
         </div>
     </form>
 </div>
+
+<script>
+const tabs = document.querySelectorAll('.tablink');
+const panels = document.querySelectorAll('.tabpanel');
+const modeInput = document.getElementById('modeInput');
+
+tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+        tabs.forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+        panels.forEach(p => p.style.display = 'none');
+        tab.classList.add('active');
+        tab.setAttribute('aria-selected', 'true');
+        document.getElementById('tab-' + tab.dataset.tab).style.display = 'block';
+        modeInput.value = tab.dataset.tab;
+    });
+});
+
+function toggleNumberFields() {
+    const show = document.getElementById('useNumber').checked;
+    document.getElementById('numberFields').style.display = show ? 'flex' : 'none';
+    updatePreviews();
+}
+
+function updatePreviews() {
+    const prefix = document.querySelector('input[name="prefix"]').value || '';
+    const useNum = document.getElementById('useNumber').checked;
+    const digits = parseInt(document.querySelector('input[name="digits"]').value) || 4;
+    const start = parseInt(document.querySelector('input[name="start"]').value) || 1;
+    const passType = document.getElementById('passType').value;
+    const passLen = parseInt(document.querySelector('input[name="pass_len"]').value) || 10;
+
+    // Username preview (show first 3)
+    let unameHtml = '';
+    for (let i = 0; i < 3; i++) {
+        const num = useNum ? String(start + i).padStart(digits, '0') : '';
+        unameHtml += '<div>' + prefix + num + (i < 2 ? ' ...' : '') + '</div>';
+    }
+    document.getElementById('usernamePreview').innerHTML = unameHtml;
+
+    // Password preview
+    const chars = {
+        letters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
+        numbers: '0123456789',
+        mixed: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*'
+    }[passType];
+    let pass = '';
+    for (let i = 0; i < passLen; i++) pass += chars[Math.floor(Math.random() * chars.length)];
+    document.getElementById('passwordPreview').textContent = pass;
+}
+
+['input[name="prefix"]', 'input[name="digits"]', 'input[name="start"]', '#passType', 'input[name="pass_len"]', '#useNumber'].forEach(sel => {
+    document.querySelectorAll(sel).forEach(el => el.addEventListener('input', updatePreviews));
+});
+
+updatePreviews();
+
+function resetForm() {
+    document.getElementById('bulkForm').reset();
+    document.querySelector('.tablink[data-tab="csv"]').click();
+    updatePreviews();
+}
+</script>
 
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>
