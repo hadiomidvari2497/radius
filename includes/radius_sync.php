@@ -25,8 +25,12 @@ function setAccountExpiration(string $username, ?string $expiresAt): void {
 }
 function setAccountRadiusEnabled(string $username, bool $enabled): void {
     $radiusDb = getRadiusDB();
-    $radiusDb->prepare("DELETE FROM radcheck WHERE username=:u AND attribute='Auth-Type'")->execute(['u'=>$username]);
-    if(!$enabled) $radiusDb->prepare("INSERT INTO radcheck (username,attribute,op,value) VALUES (:u,'Auth-Type',':=','Reject')")->execute(['u'=>$username]);
+    $radiusDb->beginTransaction();
+    try {
+        $radiusDb->prepare("DELETE FROM radcheck WHERE username=:u AND attribute='Auth-Type'")->execute(['u'=>$username]);
+        if(!$enabled) $radiusDb->prepare("INSERT INTO radcheck (username,attribute,op,value) VALUES (:u,'Auth-Type',':=','Reject')")->execute(['u'=>$username]);
+        $radiusDb->commit();
+    } catch(Throwable $e) { $radiusDb->rollBack(); throw $e; }
 }
 function syncFullAccount(string $username, ?string $plainPassword=null, ?string $expiresAt=null, bool $enabled=true): void {
     if($plainPassword!==null) syncAccountToRadius($username, $plainPassword);

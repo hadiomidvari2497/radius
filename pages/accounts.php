@@ -480,12 +480,18 @@ require_once __DIR__ . '/../includes/layout_header.php';
 
             <div class="form-group">
                 <label class="form-label"><?php echo __('username_req'); ?></label>
-                <input type="text" name="username" class="form-control" required pattern="[a-zA-Z0-9_.\-]{3,64}" placeholder="<?php echo __e('username_example'); ?>">
+                <div style="display:flex; gap:8px;">
+                    <input type="text" name="username" id="create-username" class="form-control" required pattern="[a-zA-Z0-9_.\-]{3,64}" placeholder="<?php echo __e('username_example'); ?>" style="flex:1;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateRandomUser()" title="تولید تصادفی">🎲</button>
+                </div>
                 <div class="form-hint"><?php echo __('username_charset'); ?></div>
             </div>
             <div class="form-group">
                 <label class="form-label"><?php echo __('password_req'); ?></label>
-                <input type="text" name="password" class="form-control" required placeholder="<?php echo __e('internet_password'); ?>">
+                <div style="display:flex; gap:8px;">
+                    <input type="text" name="password" id="create-password" class="form-control" required placeholder="<?php echo __e('internet_password'); ?>" style="flex:1;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateRandomPass()" title="تولید تصادفی">🎲</button>
+                </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
@@ -696,6 +702,20 @@ require_once __DIR__ . '/../includes/layout_header.php';
         document.querySelectorAll('.account-checkbox').forEach(function(cb) { cb.checked = false; });
         document.getElementById('select-all').checked = false;
         updateBatchUI();
+    };
+
+    window.generateRandomUser = function() {
+        const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        let result = 'user';
+        for (let i = 0; i < 6; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
+        document.getElementById('create-username').value = result;
+    };
+
+    window.generateRandomPass = function() {
+        const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%';
+        let result = '';
+        for (let i = 0; i < 10; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
+        document.getElementById('create-password').value = result;
     };
 
 })();
