@@ -35,7 +35,7 @@ function generatePassword($type, $length): string {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? '')) {
-    $mode = $_POST['mode'] ?? 'csv';
+    $mode = $_POST['mode'] ?? 'generate';
     $defaultGroupId = !empty($_POST['group_id']) ? (int)$_POST['group_id'] : null;
     $defaultPlanId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
     $success = 0; $fail = 0; $errors = [];
@@ -252,14 +252,14 @@ require_once __DIR__ . '/../includes/layout_header.php';
     </div>
     <?php if ($message): ?><div class="alert alert-<?php echo $messageType; ?>" style="margin:16px 20px 0;"><?php echo $message; ?></div><?php endif; ?>
 
-    <div class="tabs" role="tablist" style="border-bottom:1px solid var(--border); margin:0 20px;">
-        <button role="tab" class="tablink active" data-tab="csv" aria-selected="true"><?php echo __('bulk_csv_mode'); ?></button>
-        <button role="tab" class="tablink" data-tab="generate" aria-selected="false"><?php echo __('bulk_generate_mode'); ?></button>
+    <div class="tabs" role="tablist" style="display:flex; gap:4px; border-bottom:2px solid var(--border); margin:0 20px; padding:0;">
+        <button role="tab" class="tablink" data-tab="csv" aria-selected="false" style="flex:1; padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; margin-bottom:-2px; font-size:0.9rem; font-weight:500; color:var(--muted); cursor:pointer; transition:all 0.2s; border-radius:var(--radius) var(--radius) 0 0;"><?php echo __('bulk_csv_mode'); ?></button>
+        <button role="tab" class="tablink active" data-tab="generate" aria-selected="true" style="flex:1; padding:12px 16px; background:none; border:none; border-bottom:2px solid var(--primary); margin-bottom:-2px; font-size:0.9rem; font-weight:600; color:var(--primary); cursor:pointer; transition:all 0.2s; border-radius:var(--radius) var(--radius) 0 0; background:linear-gradient(180deg, rgba(var(--primary-rgb),0.08), transparent);"><?php echo __('bulk_generate_mode'); ?></button>
     </div>
 
     <form method="POST" id="bulkForm" style="padding: 20px;">
         <?php echo csrfField(); ?>
-        <input type="hidden" name="mode" id="modeInput" value="csv">
+        <input type="hidden" name="mode" id="modeInput" value="generate">
 
         <div class="form-row">
             <div class="form-group">
@@ -283,7 +283,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
         </div>
 
         <!-- CSV Mode -->
-        <div id="tab-csv" class="tabpanel" role="tabpanel" style="display:block;">
+        <div id="tab-csv" class="tabpanel" role="tabpanel" style="display:none; animation:fadeIn 0.2s;">
             <div class="form-group">
                 <label class="form-label"><?php echo __('accounts_list'); ?> <span class="text-muted">(<?php echo __('one_per_line'); ?>)</span></label>
                 <textarea name="accounts_list" class="form-control" rows="12" placeholder="username,password,full_name,mobile,group_id,plan_id,note&#10;user1001,Pass1234,علی محمدی,09120000000,1,2,یاددشت&#10;user1002,Pass5678,رضا کریمی,09120000001,1,3," style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
@@ -293,7 +293,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
         </div>
 
         <!-- Generate Mode -->
-        <div id="tab-generate" class="tabpanel" role="tabpanel" style="display:none;">
+        <div id="tab-generate" class="tabpanel" role="tabpanel" style="display:block; animation:fadeIn 0.2s;">
             <fieldset style="border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
                 <legend style="font-weight:600; padding:0 8px;"><?php echo __('username_settings'); ?></legend>
                 <div class="form-row">
@@ -435,7 +435,8 @@ updatePreviews();
 
 function resetForm() {
     document.getElementById('bulkForm').reset();
-    document.querySelector('.tablink[data-tab="csv"]').click();
+    // Reset to generate tab (default)
+    document.querySelector('.tablink[data-tab="generate"]').click();
     updatePreviews();
 }
 </script>
