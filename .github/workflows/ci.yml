@@ -6,10 +6,14 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main, master, develop]
-  workflow_dispatch:  # Manual trigger from GitHub UI
+  workflow_dispatch:
 
 env:
   PHP_VERSION: '8.3'
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   lint:
@@ -18,28 +22,24 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo, pdo_mysql, mbstring, json, xml, curl, openssl
           ini-values: error_reporting=E_ALL, display_errors=On
-
       - name: Check PHP syntax (all .php files)
         run: |
-          find . -name "*.php" -not -path "./vendor/*" -not -path "./.git/*" | xargs -n1 -P4 php -l
-
+          find . -name "*.php" -not -path "./vendor/*" -not -path "./.git/*" -print0 | xargs -0 -r -n1 -P4 php -l
       - name: Check for short open tags (<?)
         run: |
-          if grep -r '^<?[^p=]' --include="*.php" . ; then
+          if grep -r '^<?[^p=]' --include="*.php" .; then
             echo "::error::Short open tags (<?) found. Use <?php instead."
             exit 1
           fi
-
       - name: Check for debug statements
         run: |
-          if grep -r "var_dump\|print_r\|die(\|exit(\|dd(" --include="*.php" . | grep -v ".git" | grep -v "vendor" ; then
+          if grep -r "var_dump\|print_r\|die(\|exit(\|dd(" --include="*.php" . | grep -v ".git" | grep -v "vendor"; then
             echo "::warning::Debug statements found (var_dump, print_r, die, exit, dd)"
           fi
 
@@ -49,17 +49,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo, pdo_mysql, mbstring
           tools: php-cs-fixer
-
       - name: Check code style with PHP-CS-Fixer
-        run: |
-          php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.php || true
+        run: php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.php || true
         continue-on-error: true
 
   static-analysis:
@@ -68,14 +65,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo, pdo_mysql, mbstring
           tools: phpstan
-
       - name: Run PHPStan
         run: |
           phpstan analyse --level=5 --memory-limit=512M \
@@ -89,18 +84,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo, pdo_mysql, mbstring
           tools: composer
-
       - name: Install security checker
-        run: |
-          composer global require sensiolabs/security-checker --no-interaction 2>/dev/null || true
-
+        run: composer global require sensiolabs/security-checker --no-interaction 2>/dev/null || true
       - name: Check for known vulnerabilities (if composer.lock exists)
         run: |
           if [ -f composer.lock ]; then
@@ -108,24 +99,18 @@ jobs:
           else
             echo "No composer.lock found, skipping vulnerability check"
           fi
-
       - name: Check for hardcoded secrets
         run: |
-          # Check for common patterns
           if grep -r "password.*=.*['\"][^'\"]*['\"]" --include="*.php" . | grep -v ".git" | grep -v "password_hash" | grep -v "PASSWORD_" | grep -v "getenv" | grep -v "getSetting" | grep -v "\$_" | head -20; then
             echo "::warning::Potential hardcoded passwords found. Use environment variables or config."
           fi
-
       - name: Check for SQL injection risks
         run: |
-          # Look for direct variable interpolation in SQL (basic check)
           if grep -r "SELECT.*\$_\|INSERT.*\$_\|UPDATE.*\$_\|DELETE.*\$_" --include="*.php" . | grep -v "prepare" | grep -v "bindParam" | grep -v "bindValue" | grep -v ".git" | head -10; then
             echo "::warning::Potential SQL injection risk: direct variable interpolation in SQL. Use prepared statements."
           fi
-
       - name: Check for XSS risks (unescaped output)
         run: |
-          # Look for echo without escaping in HTML context
           if grep -r "echo \$_\|print \$_" --include="*.php" . | grep -v "htmlspecialchars" | grep -v "e(" | grep -v "__e(" | grep -v ".git" | head -10; then
             echo "::warning::Potential XSS risk: unescaped output. Use e() or htmlspecialchars()."
           fi
@@ -136,15 +121,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
       - name: Validate JSON files
         run: |
-          find . -name "*.json" -not -path "./.git/*" -not -path "./vendor/*" | xargs -n1 -P4 sh -c 'python3 -m json.tool "$1" > /dev/null' _
-
+          find . -name "*.json" -not -path "./.git/*" -not -path "./vendor/*" -print0 | xargs -0 -r -n1 -P4 sh -c 'python3 -m json.tool "$1" > /dev/null' _
       - name: Check config.php syntax
-        run: |
-          php -l config.php
-
+        run: php -l config.php
       - name: Check .env.example exists
         run: |
           if [ ! -f .env.example ]; then
@@ -165,32 +150,28 @@ jobs:
         ports:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
+      - name: Setup MySQL client
+        run: sudo apt-get update && sudo apt-get install -y mysql-client
       - name: Wait for MySQL
         run: |
           for i in {1..30}; do
             mysqladmin ping -h 127.0.0.1 -u root -proot --silent && break
             sleep 2
           done
-
       - name: Run schema
-        run: |
-          mysql -h 127.0.0.1 -u root -proot radius_panel < database/panel_schema.sql
-
+        run: mysql -h 127.0.0.1 -u root -proot radius_panel < database/panel_schema.sql
       - name: Run migrations
         run: |
+          shopt -s nullglob
           for f in database/migrations/*.sql; do
             echo "Running $f..."
-            mysql -h 127.0.0.1 -u root -proot radius_panel < "$f" || true
+            mysql -h 127.0.0.1 -u root -proot radius_panel < "$f"
           done
-
       - name: Verify tables created
-        run: |
-          mysql -h 127.0.0.1 -u root -proot radius_panel -e "SHOW TABLES;"
+        run: mysql -h 127.0.0.1 -u root -proot radius_panel -e "SHOW TABLES;"
 
   test:
     name: Tests
@@ -198,38 +179,38 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: pdo, pdo_mysql, mbstring
-
       - name: Check for PHPUnit
         run: |
           if [ -f phpunit.xml ] || [ -f phpunit.xml.dist ] || [ -d tests ]; then
             echo "Test configuration found"
-            # php vendor/bin/phpunit --testdox || true
+            if [ -x vendor/bin/phpunit ]; then
+              vendor/bin/phpunit --testdox
+            else
+              echo "::warning::PHPUnit configuration/tests found but vendor/bin/phpunit is unavailable."
+            fi
           else
             echo "No test suite found (phpunit.xml or tests/ directory). Skipping."
           fi
 
-build:
+  build:
     name: Build & Artifact
     runs-on: ubuntu-latest
-    needs: [lint, code-style, static-analysis, security, validate-config, database]
+    needs: [lint, code-style, static-analysis, security, validate-config, database, test]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Create deployment artifact
         run: |
-          # Create clean build directory
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:8}"
           mkdir -p build
-          
-          # Copy only production files (exclude docs, tests, CI, dev files)
-rsync -av \
+          rsync -av \
             --exclude='.git' \
             --exclude='.github' \
             --exclude='.gitignore' \
@@ -255,42 +236,34 @@ rsync -av \
             --exclude='api/API_REF*' \
             --exclude='deploy.sh' \
             . build/
-          
-          # Create ZIP with flat structure (contents directly in root)
           cd build
-          zip -r ../hd-radius-${{ github.sha::8 }}.zip . -x "*/.DS_Store"
+          zip -r "../hd-radius-${SHORT_SHA}.zip" . -x "*/.DS_Store"
           cd ..
-          
-          # Verify ZIP contents
           echo "=== ZIP Contents ==="
-          unzip -l hd-radius-${{ github.sha::8 }}.zip | head -30
-          echo "=== Total files: $(unzip -l hd-radius-${{ github.sha::8 }}.zip | tail -1) ==="
-
+          unzip -l "hd-radius-${SHORT_SHA}.zip" | head -30
+          echo "=== ZIP verification ==="
+          unzip -t "hd-radius-${SHORT_SHA}.zip"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hd-radius-${{ github.sha::8 }}
+          name: hd-radius-${{ github.sha }}
           path: hd-radius-*.zip
           retention-days: 30
-
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
           name: Release ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           body: |
             ## HD Radius ${{ github.ref_name }}
-            
-            ### تغییرات
-            - از changelog یا commit messages بگیرید
-            
+
             ### نصب/به‌روزرسانی
-            1. فایل `hd-radius-${{ github.sha::8 }}.zip` را دانلود کنید
-            2. روی سرور از فشرده خارج کنید: `unzip -o hd-radius-*.zip -d /var/www/html/radius-panel`
-            3. مالکیت را اصلاح کنید: `chown -R www-data:www-data /var/www/html/radius-panel`
-            4. در صورت نیاز migration اجرا کنید
-            5. کش مرورگر را پاک کنید
+            1. فایل ZIP این Release را دانلود کنید.
+            2. روی سرور از فشرده خارج کنید.
+            3. مالکیت را اصلاح کنید.
+            4. در صورت نیاز migration اجرا کنید.
+            5. کش مرورگر را پاک کنید.
           draft: false
           prerelease: false
           files: hd-radius-*.zip
@@ -298,13 +271,39 @@ rsync -av \
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   notify:
-    name: Notify on Failure
+    name: CI Failure Diagnostics
     runs-on: ubuntu-latest
-    needs: [lint, code-style, static-analysis, security, validate-config, database, test]
-    if: failure()
+    needs: [lint, code-style, static-analysis, security, validate-config, database, test, build]
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
     steps:
-      - name: Send failure notification
+      - name: Collect failed jobs and steps
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::notice::CI failed for ${{ github.repository }}@${{ github.sha }}"
-          # Add your notification logic here (Slack, Discord, Email, etc.)
-          # Example: curl -X POST -H 'Content-type: application/json' --data '{"text":"CI failed"}' $SLACK_WEBHOOK
+          set -euo pipefail
+          echo "## CI Failure Diagnostics" >> "$GITHUB_STEP_SUMMARY"
+          echo "Run: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "JOB: \(.name) | \(.conclusion)\n" + ([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "  STEP: \(.name) | \(.conclusion)"] | join("\n"))' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::One or more CI jobs failed. See the CI Failure Diagnostics job summary for the failed job/step names."
+      - name: Download logs for failed jobs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-logs
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir ci-logs 2>/dev/null || true
+          tar -czf ci-logs.tar.gz ci-logs 2>/dev/null || true
+      - name: Upload diagnostic bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-diagnostics-${{ github.run_id }}
+          path: ci-logs.tar.gz
+          if-no-files-found: ignore
+          retention-days: 14
