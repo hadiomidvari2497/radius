@@ -1,0 +1,29 @@
+includes:
+    - vendor/phpstan/phpstan/phpstan.neon
+
+parameters:
+    paths:
+        - includes
+        - pages
+        - api
+        - cron
+        - index.php
+        - login.php
+        - logout.php
+        - config.php
+
+    level: 5
+
+    ignoreErrors:
+        - '#Variable \$\w+ might not be defined#'
+        - '#Call to an undefined method#'
+        - '#Access to an undefined property#'
+
+    excludePaths:
+        - .github/*
+        - database/*
+        - assets/*
+        - vendor/*
+
+    checkMissingIterableValueType: false
+    checkGenericClassInNonGenericObjectType: false

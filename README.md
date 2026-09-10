@@ -1,5 +1,9 @@
 # HD Radius
 
+![CI](https://github.com/hadiomidvari2497/radius/actions/workflows/ci.yml/badge.svg)
+![PHP Version](https://img.shields.io/badge/PHP-8.x-777BB4?logo=php&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
 > پنل مدیریت سرویس‌های اینترنت مبتنی بر **FreeRADIUS**، نوشته‌شده با **PHP 8.x بدون فریم‌ورک** و PDO، با پشتیبانی کامل از فارسی و انگلیسی و مدل امنیتی مبتنی بر Ownership.
 
 **نسخه:** 1.2 · **آخرین به‌روزرسانی:** شهریور ۱۴۰۵
@@ -554,6 +558,40 @@ http://SERVER-IP/radius-panel/login.php
 - سلسله‌مراتب چندسطحی Reseller / Sub-Reseller
 - Webhook برای رویدادهای API
 - معماری Multi-Tenant با دیتابیس‌های مجزا
+
+---
+
+## 🔧 CI/CD Pipeline
+
+پروژه شامل یک pipeline کامل GitHub Actions (`.github/workflows/ci.yml`) است:
+
+### Jobها:
+| Job | توضیح |
+|---|---|
+| **lint** | PHP Syntax Check، بررسی short tags، جستجوی debug statements |
+| **code-style** | PHP-CS-Fixer (PSR-12 + custom rules) |
+| **static-analysis** | PHPStan Level 5 |
+| **security** | Security Checker (composer)، بررسی hardcoded secrets، SQL injection، XSS |
+| **validate-config** | اعتبارسنجی JSON، config.php، وجود .env.example |
+| **database** | اجرای schema و migrations روی MySQL 8.0 |
+| **test** | اجرای PHPUnit (اگر وجود داشته باشد) |
+| **build** | ساخت artifact ZIP برای deploy (فقط روی main/master) |
+
+### اجرا کردن لوکال:
+```bash
+# PHP Syntax Check
+find . -name "*.php" -not -path "./vendor/*" | xargs -n1 php -l
+
+# Code Style
+php-cs-fixer fix --dry-run --diff
+
+# Static Analysis
+phpstan analyse --level=5
+
+# Security
+composer global require sensiolabs/security-checker
+php ~/.composer/vendor/bin/security-checker security:check composer.lock
+```
 
 ---
 
