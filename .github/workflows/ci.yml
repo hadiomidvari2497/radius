@@ -3,8 +3,10 @@ name: CI
 on:
   push:
     branches: [main, master, develop]
+    tags: ['v*']
   pull_request:
     branches: [main, master, develop]
+  workflow_dispatch:  # Manual trigger from GitHub UI
 
 env:
   PHP_VERSION: '8.3'
@@ -212,7 +214,7 @@ jobs:
             echo "No test suite found (phpunit.xml or tests/ directory). Skipping."
           fi
 
-  build:
+build:
     name: Build & Artifact
     runs-on: ubuntu-latest
     needs: [lint, code-style, static-analysis, security, validate-config, database]
@@ -223,9 +225,46 @@ jobs:
 
       - name: Create deployment artifact
         run: |
+          # Create clean build directory
           mkdir -p build
-          rsync -av --exclude='.git' --exclude='.github' --exclude='database/*.pdf' --exclude='*.md' --exclude='build' . build/
-          cd build && zip -r ../hd-radius-${{ github.sha::8 }}.zip .
+          
+          # Copy only production files (exclude docs, tests, CI, dev files)
+rsync -av \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.gitignore' \
+            --exclude='*.md' \
+            --exclude='*.pdf' \
+            --exclude='*.log' \
+            --exclude='database/*.pdf' \
+            --exclude='database/seed_admin.sql' \
+            --exclude='database/migrations/' \
+            --exclude='build' \
+            --exclude='vendor' \
+            --exclude='composer.*' \
+            --exclude='phpunit*' \
+            --exclude='phpstan*' \
+            --exclude='.php-cs-fixer*' \
+            --exclude='.env*' \
+            --exclude='README*' \
+            --exclude='LICENSE*' \
+            --exclude='BILINGUAL*' \
+            --exclude='PROJECT_DOC*' \
+            --exclude='api/README.md' \
+            --exclude='api/SECURITY*' \
+            --exclude='api/API_REF*' \
+            --exclude='deploy.sh' \
+            . build/
+          
+          # Create ZIP with flat structure (contents directly in root)
+          cd build
+          zip -r ../hd-radius-${{ github.sha::8 }}.zip . -x "*/.DS_Store"
+          cd ..
+          
+          # Verify ZIP contents
+          echo "=== ZIP Contents ==="
+          unzip -l hd-radius-${{ github.sha::8 }}.zip | head -30
+          echo "=== Total files: $(unzip -l hd-radius-${{ github.sha::8 }}.zip | tail -1) ==="
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -233,6 +272,30 @@ jobs:
           name: hd-radius-${{ github.sha::8 }}
           path: hd-radius-*.zip
           retention-days: 30
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: Release ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          body: |
+            ## HD Radius ${{ github.ref_name }}
+            
+            ### تغییرات
+            - از changelog یا commit messages بگیرید
+            
+            ### نصب/به‌روزرسانی
+            1. فایل `hd-radius-${{ github.sha::8 }}.zip` را دانلود کنید
+            2. روی سرور از فشرده خارج کنید: `unzip -o hd-radius-*.zip -d /var/www/html/radius-panel`
+            3. مالکیت را اصلاح کنید: `chown -R www-data:www-data /var/www/html/radius-panel`
+            4. در صورت نیاز migration اجرا کنید
+            5. کش مرورگر را پاک کنید
+          draft: false
+          prerelease: false
+          files: hd-radius-*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   notify:
     name: Notify on Failure
