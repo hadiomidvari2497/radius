@@ -46,7 +46,118 @@ function downloadCsv($accounts) {
     exit;
 }
 
+function xlsxEscape($value): string {
+    return htmlspecialchars((string) $value, ENT_XML1 | ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function xlsxInlineCell($value, string $style = ''): string {
+    $styleAttr = $style !== '' ? ' s="' . $style . '"' : '';
+    return '<c' . $styleAttr . ' t="inlineStr"><is><t xml:space="preserve">' . xlsxEscape($value) . '</t></is></c>';
+}
+
+function createZip(array $files): string {
+    $localHeaders = '';
+    $centralDirectory = '';
+    $offset = 0;
+
+    foreach ($files as $name => $content) {
+        $name = str_replace('\\', '/', $name);
+        $nameBytes = strlen($name);
+        $contentBytes = strlen($content);
+        $crc = crc32($content);
+
+        $localHeaders .= "PK\x03\x04"
+            . pack('v', 10)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('V', $crc)
+            . pack('V', $contentBytes)
+            . pack('V', $contentBytes)
+            . pack('v', $nameBytes)
+            . pack('v', 0)
+            . $name
+            . $content;
+
+        $centralDirectory .= "PK\x01\x02"
+            . pack('v', 20)
+            . pack('v', 20)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('V', $crc)
+            . pack('V', $contentBytes)
+            . pack('V', $contentBytes)
+            . pack('v', $nameBytes)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('V', 0)
+            . pack('V', $offset)
+            . $name;
+
+        $offset += 30 + $nameBytes + $contentBytes;
+    }
+
+    $centralOffset = strlen($localHeaders);
+    $centralSize = strlen($centralDirectory);
+    $count = count($files);
+
+    return $localHeaders
+        . $centralDirectory
+        . "PK\x05\x06"
+        . pack('v', 0)
+        . pack('v', 0)
+        . pack('v', $count)
+        . pack('v', $count)
+        . pack('V', $centralSize)
+        . pack('V', $centralOffset)
+        . pack('v', 0);
+}
+
 function downloadXlsx($accounts) {
+    $files = [];
+    $files['[Content_Types].xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>';
+    $files['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/package/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>';
+    $files['xl/_rels/workbook.xml.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+    $files['xl/workbook.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Accounts" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    $files['docProps/core.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>HD Radius</dc:creator><cp:lastModifiedBy>HD Radius</cp:lastModifiedBy></cp:coreProperties>';
+    $files['docProps/app.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>HD Radius</Application></Properties>';
+    $files['xl/styles.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+    $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row>';
+    foreach (['Username', 'Password', 'Full Name', 'Mobile', 'Group', 'Plan', 'Status'] as $header) {
+        $xml .= xlsxInlineCell($header, '1');
+    }
+    $xml .= '</row>';
+
+    foreach ($accounts as $acc) {
+        $xml .= '<row>';
+        foreach ([$acc['username'], $acc['password'], $acc['full_name'], $acc['mobile'], $acc['group_name'] ?? '', $acc['plan_name'] ?? '', 'active'] as $value) {
+            $xml .= xlsxInlineCell($value);
+        }
+        $xml .= '</row>';
+    }
+
+    $xml .= '</sheetData></worksheet>';
+    $files['xl/worksheets/sheet1.xml'] = $xml;
+
+    $zip = createZip($files);
+    $filename = 'accounts-' . date('Y-m-d-His') . '.xlsx';
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . strlen($zip));
+    header('Pragma: no-cache');
+    header('Expires: 0');
+    echo $zip;
+    exit;
+}
+
+function downloadXlsxLegacy($accounts) {
     if (!class_exists('ZipArchive')) {
         downloadCsv($accounts);
         return;
@@ -338,9 +449,9 @@ require_once __DIR__ . '/../includes/layout_header.php';
     </div>
     <?php if ($message): ?><div class="alert alert-<?php echo $messageType; ?>" style="margin:16px 20px 0;"><?php echo $message; ?></div><?php endif; ?>
 
-    <div class="tabs" role="tablist" style="display:flex; gap:4px; border-bottom:2px solid var(--border); margin:0 20px; padding:0;">
-        <button role="tab" class="tablink" data-tab="csv" aria-selected="false" style="flex:1; padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; margin-bottom:-2px; font-size:0.9rem; font-weight:500; color:var(--muted); cursor:pointer; transition:all 0.2s; border-radius:var(--radius) var(--radius) 0 0;"><?php echo __('bulk_csv_mode'); ?></button>
-        <button role="tab" class="tablink active" data-tab="generate" aria-selected="true" style="flex:1; padding:12px 16px; background:none; border:none; border-bottom:2px solid var(--primary); margin-bottom:-2px; font-size:0.9rem; font-weight:600; color:var(--primary); cursor:pointer; transition:all 0.2s; border-radius:var(--radius) var(--radius) 0 0; background:linear-gradient(180deg, rgba(var(--primary-rgb),0.08), transparent);"><?php echo __('bulk_generate_mode'); ?></button>
+    <div class="tabs" role="tablist" style="display:flex; gap:8px; border:1px solid var(--border); border-bottom:none; background:var(--bg-elevated); padding:8px 8px 0; margin:16px 20px 0; border-radius:var(--radius) var(--radius) 0 0;">
+        <button role="tab" class="tablink" data-tab="csv" aria-selected="false" style="flex:1; padding:12px 16px; background:var(--bg-card); border:1px solid var(--border); border-bottom:none; border-radius:var(--radius) var(--radius) 0 0; margin-bottom:-1px; font-size:0.9rem; font-weight:600; color:var(--text-secondary); cursor:pointer; transition:all 0.2s;"><?php echo __('bulk_csv_mode'); ?></button>
+        <button role="tab" class="tablink active" data-tab="generate" aria-selected="true" style="flex:1; padding:12px 16px; background:linear-gradient(135deg, rgba(99,102,241,0.22), rgba(139,92,246,0.14)); border:1px solid rgba(99,102,241,0.55); border-bottom:none; border-radius:var(--radius) var(--radius) 0 0; margin-bottom:-1px; font-size:0.9rem; font-weight:700; color:#c7d2fe; cursor:pointer; transition:all 0.2s; box-shadow:0 -8px 24px -12px rgba(99,102,241,0.55);"><?php echo __('bulk_generate_mode'); ?></button>
     </div>
 
     <form method="POST" id="bulkForm" style="padding: 20px;">
@@ -521,8 +632,28 @@ tabs.forEach(tab => {
         tab.setAttribute('aria-selected', 'true');
         document.getElementById('tab-' + tab.dataset.tab).style.display = 'block';
         modeInput.value = tab.dataset.tab;
+        updateTabStyles();
     });
 });
+
+function updateTabStyles() {
+    tabs.forEach(tab => {
+        const active = tab.classList.contains('active');
+        if (active) {
+            tab.style.background = 'linear-gradient(135deg, rgba(99,102,241,0.22), rgba(139,92,246,0.14))';
+            tab.style.borderColor = 'rgba(99,102,241,0.55)';
+            tab.style.color = '#c7d2fe';
+            tab.style.boxShadow = '0 -8px 24px -12px rgba(99,102,241,0.55)';
+        } else {
+            tab.style.background = 'rgba(30, 41, 59, 0.7)';
+            tab.style.borderColor = 'var(--border)';
+            tab.style.color = 'var(--text-secondary)';
+            tab.style.boxShadow = 'none';
+        }
+    });
+}
+
+updateTabStyles();
 
 function toggleNumberFields() {
     const show = document.getElementById('useNumber').checked;
