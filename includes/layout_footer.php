@@ -13,8 +13,6 @@
         var form = document.getElementById('batch-form');
         if (!form) return;
 
-        // The batch action buttons use f.elements['action']; make sure that
-        // hidden field exists before any inline button handler runs.
         var action = form.querySelector('input[name="action"]');
         if (!action) {
             action = document.createElement('input');
@@ -24,8 +22,82 @@
             form.appendChild(action);
         }
 
-        // PHP expects account_ids as an array. The page's selection UI stores
-        // the IDs as a comma-separated string, so convert it at submit time.
+        // The original page used PHP's __() directly inside onclick="...".
+        // That is not a JavaScript function, so those handlers throw before
+        // submitting the form. Handle all batch buttons here instead.
+        var messages = {
+            renew: <?php echo json_encode(__('bulk_renew_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+            assign: <?php echo json_encode(__('bulk_assign_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+            selectPlan: <?php echo json_encode(__('please_select_plan'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+            disable: <?php echo json_encode(__('bulk_disable_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+            enable: <?php echo json_encode(__('bulk_enable_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+            remove: <?php echo json_encode(__('bulk_delete_confirm'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>
+        };
+
+        var buttons = form.querySelectorAll('button');
+        buttons.forEach(function (button) {
+            button.addEventListener('click', function (event) {
+                // Deselect button is intentionally left to the page's existing handler.
+                if (button.textContent.trim() === <?php echo json_encode(__('deselect'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>) return;
+
+                event.preventDefault();
+                event.stopImmediatePropagation();
+
+                var classes = button.className || '';
+                var statusInput = form.querySelector('input[name="batch_status"]');
+
+                if (classes.indexOf('btn-success') !== -1) {
+                    action.value = 'batch_renew';
+                    if (window.confirm(messages.renew)) form.requestSubmit();
+                    return;
+                }
+
+                if (classes.indexOf('btn-primary') !== -1) {
+                    var plan = form.querySelector('select[name="batch_plan_id"]');
+                    if (!plan || !plan.value) {
+                        window.alert(messages.selectPlan);
+                        return;
+                    }
+                    action.value = 'batch_assign_plan';
+                    if (window.confirm(messages.assign)) form.requestSubmit();
+                    return;
+                }
+
+                if (classes.indexOf('btn-warning') !== -1) {
+                    action.value = 'batch_toggle';
+                    if (statusInput) statusInput.value = 'disabled';
+                    else {
+                        statusInput = document.createElement('input');
+                        statusInput.type = 'hidden';
+                        statusInput.name = 'batch_status';
+                        statusInput.value = 'disabled';
+                        form.appendChild(statusInput);
+                    }
+                    if (window.confirm(messages.disable)) form.requestSubmit();
+                    return;
+                }
+
+                if (classes.indexOf('btn-secondary') !== -1) {
+                    action.value = 'batch_toggle';
+                    if (statusInput) statusInput.value = 'active';
+                    else {
+                        statusInput = document.createElement('input');
+                        statusInput.type = 'hidden';
+                        statusInput.name = 'batch_status';
+                        statusInput.value = 'active';
+                        form.appendChild(statusInput);
+                    }
+                    if (window.confirm(messages.enable)) form.requestSubmit();
+                    return;
+                }
+
+                if (classes.indexOf('btn-danger') !== -1) {
+                    action.value = 'batch_delete';
+                    if (window.confirm(messages.remove)) form.requestSubmit();
+                }
+            }, true);
+        });
+
         form.addEventListener('submit', function () {
             var idsInput = document.getElementById('batch-ids-input');
             if (!idsInput) return;
