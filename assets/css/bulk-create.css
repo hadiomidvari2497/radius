@@ -1,0 +1,174 @@
+/* Bulk account creation page polish */
+
+/* Modern segmented tabs */
+body:has(#bulkForm) .tabs[role="tablist"] {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+    padding: 6px !important;
+    margin: 18px 20px 0 !important;
+    border: 1px solid var(--glass-border) !important;
+    border-radius: var(--radius-lg) !important;
+    background: rgba(15, 23, 42, 0.42) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), 0 8px 24px rgba(0,0,0,.12) !important;
+}
+
+body:has(#bulkForm) .tabs[role="tablist"] .tablink {
+    position: relative;
+    min-height: 48px;
+    padding: 11px 18px !important;
+    margin: 0 !important;
+    border: 1px solid transparent !important;
+    border-radius: var(--radius-md) !important;
+    background: transparent !important;
+    color: var(--text-secondary) !important;
+    font: inherit !important;
+    font-size: .9rem !important;
+    font-weight: 600 !important;
+    letter-spacing: -.01em;
+    cursor: pointer;
+    transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease !important;
+}
+
+body:has(#bulkForm) .tabs[role="tablist"] .tablink::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .55;
+    vertical-align: 1px;
+    transition: transform .2s ease, opacity .2s ease;
+}
+
+body:has(#bulkForm) .tabs[role="tablist"] .tablink:hover {
+    color: var(--text-primary) !important;
+    background: rgba(99,102,241,.08) !important;
+    border-color: var(--glass-border) !important;
+    transform: translateY(-1px);
+}
+
+body:has(#bulkForm) .tabs[role="tablist"] .tablink.active {
+    color: #fff !important;
+    background: var(--gradient-primary) !important;
+    border-color: rgba(255,255,255,.12) !important;
+    box-shadow: 0 8px 24px rgba(99,102,241,.24), inset 0 1px 0 rgba(255,255,255,.16) !important;
+}
+
+body:has(#bulkForm) .tabs[role="tablist"] .tablink.active::before {
+    opacity: .95;
+    transform: scale(1.15);
+}
+
+/* Keep the content visually connected to the segmented control */
+body:has(#bulkForm) #bulkForm {
+    padding-top: 16px !important;
+}
+
+/* Credentials modal: keep it inside the usable area beside the sidebar */
+body:has(#credentialsModal) .modal-backdrop {
+    padding: 24px !important;
+    align-items: center !important;
+}
+
+body[dir="rtl"]:has(#credentialsModal) .modal-backdrop {
+    padding-right: 284px !important;
+}
+
+body[dir="ltr"]:has(#credentialsModal) .modal-backdrop {
+    padding-left: 284px !important;
+}
+
+body:has(#credentialsModal) .modal-card {
+    width: min(860px, 100%) !important;
+    max-width: 100% !important;
+    max-height: min(82vh, 760px) !important;
+    border-radius: var(--radius-xl) !important;
+    overflow: hidden !important;
+    box-shadow: 0 24px 70px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.035) !important;
+}
+
+body:has(#credentialsModal) .modal-header {
+    padding: 16px 20px !important;
+    background: linear-gradient(135deg, rgba(99,102,241,.10), rgba(139,92,246,.04)) !important;
+}
+
+body:has(#credentialsModal) .modal-actions {
+    padding: 12px 20px !important;
+    background: rgba(15,23,42,.22) !important;
+}
+
+body:has(#credentialsModal) .modal-body {
+    padding: 0 20px 18px !important;
+    min-height: 0;
+}
+
+body:has(#credentialsModal) .modal-body .data-table {
+    width: 100%;
+    min-width: 0 !important;
+}
+
+body:has(#credentialsModal) .modal-body .data-table th,
+body:has(#credentialsModal) .modal-body .data-table td {
+    white-space: nowrap;
+}
+
+body:has(#credentialsModal) #credentialsSearch {
+    width: min(220px, 100%) !important;
+    min-width: 150px;
+}
+
+@media (max-width: 900px) {
+    body[dir="rtl"]:has(#credentialsModal) .modal-backdrop,
+    body[dir="ltr"]:has(#credentialsModal) .modal-backdrop {
+        padding: 14px !important;
+    }
+
+    body:has(#credentialsModal) .modal-card {
+        width: 100% !important;
+        max-height: 88vh !important;
+    }
+
+    body:has(#credentialsModal) .modal-header {
+        padding: 14px 16px !important;
+    }
+
+    body:has(#credentialsModal) .modal-actions {
+        padding: 10px 16px !important;
+    }
+
+    body:has(#credentialsModal) .modal-body {
+        padding: 0 12px 14px !important;
+        overflow-x: auto !important;
+    }
+}
+
+@media (max-width: 600px) {
+    body:has(#bulkForm) .tabs[role="tablist"] .tablink {
+        min-height: 44px;
+        padding: 9px 10px !important;
+        font-size: .82rem !important;
+    }
+
+    body:has(#bulkForm) .tabs[role="tablist"] .tablink::before {
+        width: 6px;
+        height: 6px;
+        margin-left: 6px;
+    }
+
+    body:has(#credentialsModal) .modal-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body:has(#credentialsModal) .modal-actions span {
+        display: none;
+    }
+
+    body:has(#credentialsModal) #credentialsSearch {
+        grid-column: 1 / -1;
+        width: 100% !important;
+    }
+}
