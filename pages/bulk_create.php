@@ -576,7 +576,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
 </div>
 
 <?php if (!empty($createdAccounts)): ?>
-<div class="modal-backdrop" id="credentialsModal" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:1000; padding:20px;">
+<div class="modal-backdrop" id="credentialsModal" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:3000; padding:20px;">
     <div class="modal-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); width:min(1100px, 100%); max-height:90vh; display:flex; flex-direction:column; animation:fadeIn 0.3s;">
         <div class="modal-header" style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 24px; border-bottom:1px solid var(--border);">
             <div>
