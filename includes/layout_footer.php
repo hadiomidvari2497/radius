@@ -97,60 +97,32 @@
 <?php if (($currentPage ?? '') === 'bulk_create.php'): ?>
 <script>
 (function () {
-    // bulk_create.php contains a few legacy hard-coded Persian labels. Keep
-    // the page fully bilingual by translating those nodes when English is active.
     if (document.documentElement.lang !== 'en') return;
 
+    // bulk_create.php still has legacy Persian strings in a few static UI nodes.
+    // Translate both complete phrases and individual Persian words so mixed
+    // phrases/placeholders are covered as well, without touching backend data.
     var translations = {
         'ساخت دسته‌جمعی اکانت': 'Bulk Account Creation',
         'ساخت خودکار': 'Automatic Creation',
         'ورود لیست': 'Import List',
         'تعداد اکانت': 'Account Count',
-        'تعداد': 'Count',
+        'تعداد کاربران': 'User Count',
+        'تعداد مورد نیاز': 'Required Count',
         'پیشوند نام کاربری': 'Username Prefix',
         'پیشوند': 'Prefix',
         'استفاده از شماره': 'Use Number',
         'شماره شروع': 'Starting Number',
         'تعداد ارقام': 'Number of Digits',
-        'نام کاربری': 'Username',
-        'رمز عبور': 'Password',
+        'نام کاربری و رمز عبور را وارد کنید': 'Enter username and password',
         'تولید خودکار رمز': 'Generate Password Automatically',
         'نوع رمز': 'Password Type',
         'طول رمز': 'Password Length',
-        'حروف': 'Letters',
-        'اعداد': 'Numbers',
-        'ترکیبی': 'Mixed',
-        'گروه': 'Group',
-        'پلن': 'Plan',
         'بدون گروه': 'No Group',
         'بدون پلن': 'No Plan',
         'ساخت اکانت‌ها': 'Create Accounts',
-        'ساخت اکانت': 'Create Account',
-        'ساخت': 'Create',
-        'لغو': 'Cancel',
-        'پاک کردن': 'Clear',
-        'ورود از فایل': 'Import from File',
-        'انتخاب فایل': 'Choose File',
-        'فایل CSV': 'CSV File',
-        'لیست کاربران': 'User List',
-        'دانلود قالب': 'Download Template',
-        'دانلود CSV': 'Download CSV',
-        'دانلود Excel': 'Download Excel',
-        'خروجی': 'Export',
-        'ذخیره': 'Save',
-        'اطلاعات': 'Information',
         'اکانت‌های ساخته‌شده': 'Created Accounts',
         'کاربران ساخته‌شده': 'Created Users',
-        'کپی همه': 'Copy All',
-        'دانلود': 'Download',
-        'بستن': 'Close',
-        'جستجو': 'Search',
-        'تعداد کاربران': 'User Count',
-        'رمز': 'Password',
-        'نام کامل': 'Full Name',
-        'موبایل': 'Mobile',
-        'وضعیت': 'Status',
-        'فعال': 'Active',
         'در حال ساخت...': 'Creating...',
         'در حال پردازش...': 'Processing...',
         'لطفاً صبر کنید': 'Please wait',
@@ -158,28 +130,95 @@
         'رمز عبور نمونه': 'Password example',
         'اینجا کلیک کنید': 'Click here',
         'هر خط یک اکانت': 'One account per line',
-        'نام کاربری و رمز عبور را وارد کنید': 'Enter username and password',
+        'ورود از فایل': 'Import from File',
+        'انتخاب فایل': 'Choose File',
+        'دانلود قالب': 'Download Template',
+        'دانلود CSV': 'Download CSV',
+        'دانلود Excel': 'Download Excel',
+        'اکانت': 'Account',
+        'اکانت‌ها': 'Accounts',
+        'کاربر': 'User',
+        'کاربران': 'Users',
+        'نام کاربری': 'Username',
+        'رمز عبور': 'Password',
+        'رمز': 'Password',
+        'نام کامل': 'Full Name',
+        'موبایل': 'Mobile',
+        'وضعیت': 'Status',
+        'فعال': 'Active',
+        'غیرفعال': 'Disabled',
+        'گروه': 'Group',
+        'پلن': 'Plan',
+        'حروف': 'Letters',
+        'اعداد': 'Numbers',
+        'ترکیبی': 'Mixed',
+        'تعداد': 'Count',
+        'نتیجه': 'Result',
+        'اطلاعات': 'Information',
+        'لیست کاربران': 'User List',
+        'فایل CSV': 'CSV File',
+        'ساخت اکانت': 'Create Account',
+        'ساخت': 'Create',
         'تولید': 'Generate',
-        'تعداد مورد نیاز': 'Required count',
-        'نتیجه': 'Result'
+        'لغو': 'Cancel',
+        'پاک کردن': 'Clear',
+        'ذخیره': 'Save',
+        'خروجی': 'Export',
+        'دانلود': 'Download',
+        'کپی همه': 'Copy All',
+        'بستن': 'Close',
+        'جستجو': 'Search',
+        'بدون': 'No',
+        'انتخاب': 'Select',
+        'انتخاب شده': 'Selected',
+        'ایجاد': 'Create',
+        'ورود': 'Import',
+        'نمونه': 'Example',
+        'لیست': 'List',
+        'فایل': 'File',
+        'موفق': 'Successful',
+        'خطا': 'Error',
+        'هشدار': 'Warning',
+        'لطفاً': 'Please',
+        'صبر کنید': 'Please wait'
     };
 
-    function translateNode(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            var value = node.nodeValue;
-            var trimmed = value.trim();
-            if (translations[trimmed]) node.nodeValue = value.replace(trimmed, translations[trimmed]);
-            return;
-        }
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
-        ['placeholder', 'title', 'aria-label'].forEach(function (attr) {
-            var value = node.getAttribute(attr);
-            if (value && translations[value]) node.setAttribute(attr, translations[value]);
+    // Longer phrases must be replaced first to avoid partial replacements.
+    var keys = Object.keys(translations).sort(function (a, b) { return b.length - a.length; });
+    var nodes = document.querySelectorAll('label, button, h1, h2, h3, h4, h5, h6, p, span, small, legend, th, option, [role="tab"], [role="button"], input, textarea, select');
+
+    function translateValue(value) {
+        if (!value || !/[\u0600-\u06FF]/.test(value)) return value;
+        var result = value;
+        keys.forEach(function (key) {
+            if (result.indexOf(key) !== -1) result = result.split(key).join(translations[key]);
         });
-        node.childNodes.forEach(translateNode);
+        return result;
     }
 
-    function apply() { translateNode(document.body); }
+    function translateElement(el) {
+        if (el.matches('input, textarea, select')) {
+            ['placeholder', 'title', 'aria-label'].forEach(function (attr) {
+                var value = el.getAttribute(attr);
+                if (value) {
+                    var translated = translateValue(value);
+                    if (translated !== value) el.setAttribute(attr, translated);
+                }
+            });
+        }
+        if (el.tagName === 'OPTION') el.textContent = translateValue(el.textContent);
+        else if (el.childElementCount === 0) el.textContent = translateValue(el.textContent);
+        else {
+            Array.prototype.forEach.call(el.childNodes, function (node) {
+                if (node.nodeType === Node.TEXT_NODE) node.nodeValue = translateValue(node.nodeValue);
+            });
+        }
+    }
+
+    function apply() {
+        Array.prototype.forEach.call(nodes, translateElement);
+    }
+
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
     else apply();
 })();
