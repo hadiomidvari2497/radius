@@ -230,7 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
         $count = max(1, min(5000, (int)($_POST['count'] ?? 10)));
         $fullName = trim($_POST['full_name'] ?? '');
         $mobile = trim($_POST['mobile'] ?? '');
-        $note = trim($_POST['note'] ?? 'ساخت دسته‌جمعی خودکار');
+        $note = trim($_POST['note'] ?? __('bulk_create_default_note'));
 
         for ($i = 0; $i < $count; $i++) {
             $username = generateUsername($prefix, $useNumber, $digits, $start, $i);
@@ -239,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             $quota = checkUserQuota();
             if (!$quota['allowed']) {
                 $fail++;
-                $errors[] = "اکانت $username: سهمیه ساخت اکانت تکمیل شده است.";
+                $errors[] = __('bulk_create_quota_reached', ['username' => $username]);
                 break;
             }
 
@@ -247,7 +247,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             $check->execute(['u' => $username]);
             if ($check->fetch()) {
                 $fail++;
-                $errors[] = "اکانت $username: نام کاربری قبلاً ثبت شده است.";
+                $errors[] = __('bulk_create_duplicate_username', ['username' => $username]);
                 continue;
             }
 
@@ -292,7 +292,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
                         'aid' => $accountId, 'pid' => $defaultPlanId, 'pname' => $plan['name'],
                         'by' => $_SESSION['user_id'], 'exp' => $planExpiresAt,
                         'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'],
-                        'note' => 'ساخت دسته‌جمعی خودکار',
+                        'note' => __('bulk_create_default_note'),
                     ]);
                 }
 
@@ -315,7 +315,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             } catch (Throwable $e) {
                 if ($panelDb->inTransaction()) $panelDb->rollBack();
                 $fail++;
-                $errors[] = "اکانت $username: " . $e->getMessage();
+                $errors[] = __('bulk_create_generic_error', ['username' => $username, 'error' => $e->getMessage()]);
             }
         }
     } else {
@@ -334,19 +334,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
 
             if ($username === '' || $password === '') {
                 $fail++;
-                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری یا رمز عبور خالی است.";
+                $errors[] = __('bulk_create_empty_username_password', ['line' => $lineNum + 1]);
                 continue;
             }
             if (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) {
                 $fail++;
-                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری «{$username}» فرمت نامعتبر دارد.";
+                $errors[] = __('bulk_create_invalid_username', ['line' => $lineNum + 1, 'username' => $username]);
                 continue;
             }
 
             $quota = checkUserQuota();
             if (!$quota['allowed']) {
                 $fail++;
-                $errors[] = "خط " . ($lineNum + 1) . ": سهمیه ساخت اکانت تکمیل شده است.";
+                $errors[] = __('bulk_create_line_quota_reached', ['line' => $lineNum + 1, 'username' => $username]);
                 continue;
             }
 
@@ -354,7 +354,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             $check->execute(['u' => $username]);
             if ($check->fetch()) {
                 $fail++;
-                $errors[] = "خط " . ($lineNum + 1) . ": نام کاربری «{$username}» قبلاً ثبت شده است.";
+                $errors[] = __('bulk_create_line_duplicate_username', ['line' => $lineNum + 1, 'username' => $username]);
                 continue;
             }
 
@@ -384,7 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
                     'plan_id'     => $planId,
                     'full_name'   => $fullName,
                     'mobile'      => $mobile,
-                    'note'        => $note ?: 'ساخت دسته‌جمعی',
+                    'note'        => $note ?: __('bulk_create_default_note_short'),
                     'assigned_at' => date('Y-m-d H:i:s'),
                     'expires_at'  => $planExpiresAt,
                 ]);
@@ -399,7 +399,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
                         'aid' => $accountId, 'pid' => $planId, 'pname' => $plan['name'],
                         'by' => $_SESSION['user_id'], 'exp' => $planExpiresAt,
                         'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'],
-                        'note' => 'ساخت دسته‌جمعی',
+                        'note' => __('bulk_create_default_note_short'),
                     ]);
                 }
 
@@ -422,15 +422,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             } catch (Throwable $e) {
                 if ($panelDb->inTransaction()) $panelDb->rollBack();
                 $fail++;
-                $errors[] = "خط " . ($lineNum + 1) . ": خطا در ساخت «{$username}» — " . $e->getMessage();
+                $errors[] = __('bulk_create_line_create_error', ['line' => $lineNum + 1, 'username' => $username, 'error' => $e->getMessage()]);
             }
         }
     }
 
-    $message = "تکمیل شد: {$success} اکانت ساخته شد، {$fail} خطا.";
+    $message = __('bulk_create_completed', ['success' => $success, 'fail' => $fail]);
     $messageType = $fail > 0 ? 'warning' : 'success';
     if (!empty($errors)) {
-        $message .= '<br><details style="margin-top:8px;"><summary>جزئیات خطاها</summary><ul style="max-height:200px; overflow:auto; font-size:0.82rem; margin-top:6px;">';
+        $message .= '<br><details style="margin-top:8px;"><summary>' . e(__('bulk_create_error_details')) . '</summary><ul style="max-height:200px; overflow:auto; font-size:0.82rem; margin-top:6px;">';
         foreach ($errors as $err) $message .= '<li>' . htmlspecialchars($err) . '</li>';
         $message .= '</ul></details>';
     }
@@ -460,7 +460,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
 
         <div class="form-row">
             <div class="form-group">
-                <label class="form-label"><?php echo __('group'); ?> (پیش‌فرض برای همه)</label>
+                <label class="form-label"><?php echo __('group'); ?> (<?php echo __('bulk_create_default_for_all'); ?>)</label>
                 <select name="group_id" class="form-control">
                     <option value=""><?php echo __('no_group'); ?></option>
                     <?php foreach ($groups as $g): ?>
@@ -469,7 +469,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label"><?php echo __('plan'); ?> (پیش‌فرض برای همه)</label>
+                <label class="form-label"><?php echo __('plan'); ?> (<?php echo __('bulk_create_default_for_all'); ?>)</label>
                 <select name="plan_id" class="form-control">
                     <option value=""><?php echo __('no_plan_label'); ?></option>
                     <?php foreach ($plans as $p): ?>
@@ -483,9 +483,9 @@ require_once __DIR__ . '/../includes/layout_header.php';
         <div id="tab-csv" class="tabpanel" role="tabpanel" style="display:none; animation:fadeIn 0.2s;">
             <div class="form-group">
                 <label class="form-label"><?php echo __('accounts_list'); ?> <span class="text-muted">(<?php echo __('one_per_line'); ?>)</span></label>
-                <textarea name="accounts_list" class="form-control" rows="12" placeholder="username,password,full_name,mobile,group_id,plan_id,note&#10;user1001,Pass1234,علی محمدی,09120000000,1,2,یاددشت&#10;user1002,Pass5678,رضا کریمی,09120000001,1,3," style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
-                <div class="form-hint">فرمت هر خط: <code>username,password,full_name,mobile,group_id,plan_id,note</code><br>
-                فیلدهای group_id و plan_id اختیاری — اگر خالی باشند، از مقادیر پیش‌فرض بالا استفاده می‌شود. فیلد note هم اختیاری است.</div>
+                <textarea name="accounts_list" class="form-control" rows="12" placeholder="<?php echo __('bulk_create_csv_placeholder'); ?>" style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
+                <div class="form-hint"><?php echo __('bulk_create_csv_format'); ?> <code>username,password,full_name,mobile,group_id,plan_id,note</code><br>
+                <?php echo __('bulk_create_csv_optional_fields'); ?></div>
             </div>
         </div>
 
@@ -496,8 +496,8 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <div class="form-row">
                     <div class="form-group">
                         <label class="form-label"><?php echo __('prefix'); ?></label>
-                        <input type="text" name="prefix" class="form-control" value="user" required maxlength="32" placeholder="مثال: user, vpn, test">
-                        <div class="form-hint">پیشوند ثابت نام کاربری. می‌تواند خالی باشد اگر عدد فعال باشد.</div>
+                        <input type="text" name="prefix" class="form-control" value="user" required maxlength="32" placeholder="<?php echo e(__('bulk_create_prefix_placeholder')); ?>">
+                        <div class="form-hint"><?php echo __('bulk_create_prefix_hint'); ?></div>
                     </div>
                     <div class="form-group">
                         <label class="form-label" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -510,12 +510,12 @@ require_once __DIR__ . '/../includes/layout_header.php';
                     <div class="form-group">
                         <label class="form-label"><?php echo __('number_digits'); ?></label>
                         <input type="number" name="digits" class="form-control" value="4" min="1" max="6">
-                        <div class="form-hint">تعداد ارقام عدد (مثال: 4 → 0001, 0002)</div>
+                        <div class="form-hint"><?php echo __('bulk_create_digits_hint'); ?></div>
                     </div>
                     <div class="form-group">
                         <label class="form-label"><?php echo __('start_number'); ?></label>
                         <input type="number" name="start" class="form-control" value="1" min="0" max="999999">
-                        <div class="form-hint">عدد شروع (مثال: 100 → 0100, 0101)</div>
+                        <div class="form-hint"><?php echo __('bulk_create_start_hint'); ?></div>
                     </div>
                 </div>
                 <div class="form-group" style="margin-top:8px;">
@@ -552,18 +552,18 @@ require_once __DIR__ . '/../includes/layout_header.php';
                     <input type="number" name="count" class="form-control" value="10" min="1" max="5000" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label"><?php echo __('full_name'); ?> (مشترک)</label>
-                    <input type="text" name="full_name" class="form-control" placeholder="اختیاری - برای همه اکانت‌ها">
+                    <label class="form-label"><?php echo __('full_name'); ?> (<?php echo __('bulk_create_shared'); ?>)</label>
+                    <input type="text" name="full_name" class="form-control" placeholder="<?php echo e(__('bulk_create_optional_for_all')); ?>">
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label"><?php echo __('mobile'); ?> (مشترک)</label>
-                    <input type="text" name="mobile" class="form-control" placeholder="اختیاری - برای همه اکانت‌ها">
+                    <label class="form-label"><?php echo __('mobile'); ?> (<?php echo __('bulk_create_shared'); ?>)</label>
+                    <input type="text" name="mobile" class="form-control" placeholder="<?php echo e(__('bulk_create_optional_for_all')); ?>">
                 </div>
                 <div class="form-group">
                     <label class="form-label"><?php echo __('note'); ?></label>
-                    <input type="text" name="note" class="form-control" value="ساخت دسته‌جمعی خودکار">
+                    <input type="text" name="note" class="form-control" value="<?php echo e(__('bulk_create_default_note')); ?>">
                 </div>
             </div>
         </div>
@@ -603,7 +603,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                         <td class="mono"><?php echo e($acc['username']); ?></td>
                         <td class="mono">
                             <span class="password-text"><?php echo e($acc['password']); ?></span>
-                            <button type="button" class="btn btn-secondary btn-xs" style="margin-left:6px;" onclick="copyToClipboard('<?php echo e($acc['password']); ?>', this)">کپی</button>
+                            <button type="button" class="btn btn-secondary btn-xs" style="margin-left:6px;" onclick="copyToClipboard('<?php echo e($acc['password']); ?>', this)"><?php echo __('bulk_create_copy'); ?></button>
                         </td>
                         <td><?php echo e($acc['full_name']); ?></td>
                         <td><?php echo e($acc['mobile']); ?></td>
@@ -620,6 +620,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
 
 <script>
 const createdAccounts = <?php echo json_encode($createdAccounts ?? [], JSON_UNESCAPED_UNICODE); ?>;
+const copiedText = <?php echo json_encode(__('bulk_create_copied'), JSON_UNESCAPED_UNICODE); ?>;
 const tabs = document.querySelectorAll('.tablink');
 const panels = document.querySelectorAll('.tabpanel');
 const modeInput = document.getElementById('modeInput');
@@ -723,7 +724,7 @@ function copyToClipboard(text, btn) {
         navigator.clipboard.writeText(text).then(() => {
             if (btn) {
                 const original = btn.textContent;
-                btn.textContent = 'کپی شد';
+                btn.textContent = copiedText;
                 setTimeout(() => btn.textContent = original, 1500);
             }
         }).catch(() => fallbackCopy(text));
