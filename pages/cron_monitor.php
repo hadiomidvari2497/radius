@@ -80,7 +80,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             </div>
             <div>
                 <div class="text-muted" style="font-size:0.8rem;"><?php echo __('duration_ms'); ?></div>
-                <div class="mono" style="font-size:1rem;"><?php echo getSetting('cron_last_duration_ms') ?? '—'; ?> ms</div>
+                <div class="mono" style="font-size:1rem;"><?php echo getSetting('cron_last_duration_ms') ?? '—'; ?> <?php echo __('cron_milliseconds'); ?></div>
             </div>
             <div>
                 <div class="text-muted" style="font-size:0.8rem;"><?php echo __('accounts_processed'); ?></div>
@@ -99,7 +99,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             <form method="POST" style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
                 <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
                 <input type="hidden" name="action" value="run_cron">
-                <button type="submit" class="btn btn-primary" onclick="this.disabled=true; this.innerHTML='⏳ در حال اجرا...';">
+                <button type="submit" class="btn btn-primary">
                     <?php echo icon('play'); ?> <?php echo __('run_now'); ?>
                 </button>
                 <span id="trigger-result" class="text-muted"></span>
@@ -114,7 +114,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <h2 class="card-title"><?php echo icon('file-text'); ?> <?php echo __('cron_log'); ?></h2>
                 <div class="card-subtitle"><?php echo __('last_100_lines'); ?></div>
             </div>
-            <a href="<?php echo APP_BASE_URL; ?>/api/cron_log.php?download=1" class="btn btn-secondary btn-sm" download><?php echo icon('download'); ?> دانلود کامل</a>
+            <a href="<?php echo APP_BASE_URL; ?>/api/cron_log.php?download=1" class="btn btn-secondary btn-sm" download><?php echo icon('download'); ?> <?php echo __('cron_download_full'); ?></a>
         </div>
         <div style="max-height:400px; overflow:auto; background:#0a0f1a; border-radius:var(--radius-md); border:1px solid var(--glass-border);">
             <?php if (empty($logLines)): ?>
@@ -145,12 +145,16 @@ require_once __DIR__ . '/../includes/layout_header.php';
 </div>
 
 <script>
+const cronRunningText = <?php echo json_encode(__('cron_running'), JSON_UNESCAPED_UNICODE); ?>;
+const cronManualRunText = <?php echo json_encode(__('cron_manual_run'), JSON_UNESCAPED_UNICODE); ?>;
+const cronNetworkErrorText = <?php echo json_encode(__('cron_network_error'), JSON_UNESCAPED_UNICODE); ?>;
+
 document.querySelector('form[action*="run_cron"]').addEventListener('submit', async function(e) {
     e.preventDefault();
     const btn = this.querySelector('button[type="submit"]');
     const resultEl = document.getElementById('trigger-result');
     btn.disabled = true;
-    btn.innerHTML = '⏳ در حال اجرا...';
+    btn.innerHTML = cronRunningText;
     resultEl.textContent = '';
 
     try {
@@ -167,10 +171,10 @@ document.querySelector('form[action*="run_cron"]').addEventListener('submit', as
             resultEl.innerHTML = '<span style="color:var(--danger);">❌ ' + data.message + '</span>';
         }
     } catch (err) {
-        resultEl.innerHTML = '<span style="color:var(--danger);">❌ خطای شبکه: ' + err.message + '</span>';
+        resultEl.innerHTML = '<span style="color:var(--danger);">❌ ' + cronNetworkErrorText + ' ' + err.message + '</span>';
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '▶️ اجرای دستی';
+        btn.innerHTML = cronManualRunText;
     }
 });
 </script>

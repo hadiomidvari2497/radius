@@ -9,12 +9,12 @@ header('Content-Type: application/json; charset=utf-8');
 
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'فقط ادمین می‌تواند cron را اجرا کند']);
+    echo json_encode(['success' => false, 'message' => __('cron_admin_required')], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
 if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
-    echo json_encode(['success' => false, 'message' => 'توکن CSRF نامعتبر']);
+    echo json_encode(['success' => false, 'message' => __('cron_csrf_invalid')], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -24,7 +24,7 @@ $cronScript = '/var/www/html/cron/check_usage.php';
 if (!is_file($cronScript)) {
     echo json_encode([
         'success' => false,
-        'message' => 'فایل cron یافت نشد: ' . $cronScript
+        'message' => __('cron_file_not_found', ['path' => $cronScript])
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -36,6 +36,6 @@ $output = shell_exec($cmd);
 
 echo json_encode([
     'success' => true,
-    'message' => 'Cron در پس‌زمینه آغاز شد. نتیجه در لاگ‌ها قابل مشاهده خواهد بود.',
+    'message' => __('cron_started'),
     'script' => $cronScript
 ], JSON_UNESCAPED_UNICODE);

@@ -2,18 +2,19 @@
 // api/cron_log.php — دانلود/مشاهده لاگ cron
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
-    die('دسترسی غیرمجاز');
+    die(__('cron_log_access_denied'));
 }
 
 $logFile = '/var/log/radius-panel-cron.log';
 
 if (!is_file($logFile)) {
     http_response_code(404);
-    die('فایل لاگ یافت نشد');
+    die(__('cron_log_not_found'));
 }
 
 if (isset($_GET['download'])) {
