@@ -196,6 +196,8 @@ jobs:
           else
             echo "No test suite found (phpunit.xml or tests/ directory). Skipping."
           fi
+      - name: Run RADIUS simultaneous-use regression checks
+        run: php tests/radius_simultaneous_use_test.php
 
   build:
     name: Build & Artifact
