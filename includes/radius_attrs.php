@@ -110,20 +110,57 @@ function saveAccountAttributes(int $accountId, array $attrs): array {
 }
 function syncAccountRadiusAttrs(string $username): void {
     $db = getPanelDB(); $radiusDb = getRadiusDB();
-    $stmt = $db->prepare('SELECT id FROM accounts WHERE username=?');
-    $stmt->execute([$username]); $account = $stmt->fetch();
-    if(!$account) return;
-    $attrs = getAccountAttributes($account['id']);
+    // Keep the plan's concurrency limit available while syncing custom attributes.
+    $stmt = $db->prepare(
+        'SELECT a.id, COALESCE(p.simultaneous_use, 1) AS simultaneous_use
+         FROM accounts a
+         LEFT JOIN plans p ON p.id = a.plan_id
+         WHERE a.username = ?'
+    );
+    $stmt->execute([$username]);
+    $account = $stmt->fetch();
+    if (!$account) return;
+
+    $attrs = getAccountAttributes((int) $account['id']);
+    $simultaneousUse = max(1, (int) $account['simultaneous_use']);
+
     $radiusDb->beginTransaction();
     try {
-        $radiusDb->prepare("DELETE FROM radcheck WHERE username=? AND attribute NOT IN ('Cleartext-Password','Expiration','Auth-Type')")->execute([$username]);
+        // Simultaneous-Use is a system-managed radcheck attribute, not a custom attribute.
+        $radiusDb->prepare(
+            "DELETE FROM radcheck
+             WHERE username = ?
+               AND attribute NOT IN ('Cleartext-Password','Expiration','Auth-Type','Simultaneous-Use')"
+        )->execute([$username]);
         $radiusDb->prepare('DELETE FROM radreply WHERE username=?')->execute([$username]);
-        foreach($attrs as $attr) {
-            $tbl = $attr['radius_table'];
-            $radiusDb->prepare("INSERT INTO {$tbl} (username,attribute,op,value) VALUES (?,?,?,?)")->execute([$username,$attr['attr_name'],$attr['radius_op'],$attr['attr_value']]);
+
+        foreach ($attrs as $attr) {
+            $table = $attr['radius_table'];
+            $attributeName = $attr['attr_name'];
+
+            // Prevent a user-defined attribute from overriding the plan-enforced limit.
+            if ($table === 'radcheck' && $attributeName === 'Simultaneous-Use') {
+                continue;
+            }
+
+            $radiusDb->prepare(
+                "INSERT INTO {$table} (username,attribute,op,value) VALUES (?,?,?,?)"
+            )->execute([$username, $attributeName, $attr['radius_op'], $attr['attr_value']]);
         }
+
+        // Reconcile the stored value with the account's current plan on every full attribute sync.
+        $radiusDb->prepare(
+            "DELETE FROM radcheck WHERE username = ? AND attribute = 'Simultaneous-Use'"
+        )->execute([$username]);
+        $radiusDb->prepare(
+            "INSERT INTO radcheck (username,attribute,op,value) VALUES (?, 'Simultaneous-Use', ':=', ?)"
+        )->execute([$username, (string) $simultaneousUse]);
+
         $radiusDb->commit();
-    } catch(Throwable $e) { $radiusDb->rollBack(); error_log('syncAccountRadiusAttrs: '.$e->getMessage()); }
+    } catch (Throwable $e) {
+        if ($radiusDb->inTransaction()) $radiusDb->rollBack();
+        error_log('syncAccountRadiusAttrs: ' . $e->getMessage());
+    }
 }
 function getAccountUsername(int $accountId): ?string {
     $db = getPanelDB();
