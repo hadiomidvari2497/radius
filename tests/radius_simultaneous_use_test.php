@@ -21,7 +21,7 @@ $checks = [
         is_string($attrs) && strpos($attrs, "attribute = 'Simultaneous-Use'") !== false
             && strpos($attrs, "'Simultaneous-Use', ':=', ?") !== false,
     'custom attributes cannot override the plan limit' =>
-        is_string($attrs) && strpos($attrs, "$table === 'radcheck' && $attributeName === 'Simultaneous-Use'") !== false,
+        is_string($attrs) && strpos($attrs, '$table === \'radcheck\' && $attributeName === \'Simultaneous-Use\'') !== false,
     'setter clamps invalid limits and uses a transaction' =>
         is_string($sync) && strpos($sync, '$count = max(1, $count);') !== false
             && strpos($sync, '$radiusDb->beginTransaction();') !== false,
