@@ -59,6 +59,19 @@ function disconnectActiveSession(string $username, string $nasIp, string $nasSec
  */
 function setSimultaneousUse(string $username, int $count): void {
     $radiusDb = getRadiusDB();
-    $radiusDb->prepare("DELETE FROM radcheck WHERE username=:u AND attribute='Simultaneous-Use'")->execute(['u'=>$username]);
-    $radiusDb->prepare("INSERT INTO radcheck (username,attribute,op,value) VALUES (:u,'Simultaneous-Use',':=',:c)")->execute(['u'=>$username,'c'=>$count]);
+    $count = max(1, $count);
+
+    $radiusDb->beginTransaction();
+    try {
+        $radiusDb->prepare(
+            "DELETE FROM radcheck WHERE username = :u AND attribute = 'Simultaneous-Use'"
+        )->execute(['u' => $username]);
+        $radiusDb->prepare(
+            "INSERT INTO radcheck (username,attribute,op,value) VALUES (:u,'Simultaneous-Use',':=',:c)"
+        )->execute(['u' => $username, 'c' => (string) $count]);
+        $radiusDb->commit();
+    } catch (Throwable $e) {
+        if ($radiusDb->inTransaction()) $radiusDb->rollBack();
+        throw $e;
+    }
 }
