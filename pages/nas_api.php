@@ -16,7 +16,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  $action=$_POST['action']??'';
  if($action==='save'){
   $host=trim($_POST['api_host']??'');
-  $port=(int)($_POST['api_port']??8729);
+  $port=(int)($_POST['api_port']??8728);
   $username=trim($_POST['api_username']??'');
   $password=(string)($_POST['api_password']??'');
   $enabled=isset($_POST['api_enabled'])?1:0;
@@ -58,8 +58,8 @@ require_once __DIR__.'/../includes/layout_header.php';
  <form method="POST">
   <?php echo csrfField(); ?><input type="hidden" name="nas_id" value="<?php echo $nasId; ?>"><input type="hidden" name="action" value="save">
   <div class="form-row">
-   <div class="form-group"><label class="form-label">آدرس API / نام میزبان گواهی</label><input class="form-control" name="api_host" required value="<?php echo e($nas['api_host']?:$nas['nas_ip']); ?>" placeholder="router.example.com"><div class="form-hint">نام میزبان باید با نام داخل گواهی TLS روتر مطابقت داشته باشد.</div></div>
-   <div class="form-group"><label class="form-label">پورت API-SSL</label><input class="form-control" type="number" name="api_port" min="1" max="65535" required value="<?php echo (int)($nas['api_port']?:8729); ?>"></div>
+   <div class="form-group"><label class="form-label">آدرس یا IP روتر</label><input class="form-control" name="api_host" required value="<?php echo e($nas['api_host']?:$nas['nas_ip']); ?>" placeholder="router.example.com"><div class="form-hint">آدرس IP یا نام میزبان قابل دسترس روتر را وارد کنید.</div></div>
+   <div class="form-group"><label class="form-label">پورت API معمولی</label><input class="form-control" type="number" name="api_port" min="1" max="65535" required value="<?php echo (int)($nas['api_port']?:8728)===8729?8728:(int)($nas['api_port']?:8728); ?>"></div>
   </div>
   <div class="form-row">
    <div class="form-group"><label class="form-label">نام کاربری API</label><input class="form-control" name="api_username" required autocomplete="off" value="<?php echo e($nas['api_username']??''); ?>"></div>
@@ -83,5 +83,5 @@ require_once __DIR__.'/../includes/layout_header.php';
  <?php foreach($recentLogs as $log): ?><tr><td><?php echo e($log['created_at']); ?></td><td><?php echo e($log['status']); ?></td><td><?php echo (int)$log['router_active_ppp']; ?></td><td><?php echo (int)$log['radacct_open_before']; ?></td><td><?php echo (int)$log['closed_sessions']; ?></td><td><?php echo (int)$log['preserved_ambiguous']; ?></td><td><?php echo e($log['details']); ?></td></tr><?php endforeach; ?>
  </tbody></table></div><?php endif; ?>
 </div>
-<div class="card"><h3 class="card-title">پیش‌نیازهای روتر</h3><ul><li>سرویس API-SSL روی پورت 8729 فعال باشد.</li><li>گواهی TLS معتبر و مورد اعتماد سرور PHP باشد؛ گواهی self-signed بدون نصب CA پذیرفته نمی‌شود.</li><li>کاربر API اختصاصی با حداقل دسترسی لازم برای خواندن PPP Active و System Identity بسازید.</li><li>در فایروال MikroTik دسترسی پورت API-SSL را فقط به IP سرور پنل محدود کنید.</li></ul><p class="form-hint">کلید رمزنگاری MIKROTIK_CREDENTIAL_KEY باید در فایل .env سرور تنظیم شده باشد. راهنمای کامل در MIKROTIK_RECONCILIATION.md قرار دارد.</p></div>
+<div class="card"><h3 class="card-title">پیش‌نیازهای روتر</h3><ul><li>سرویس API معمولی روی پورت TCP/8728 فعال باشد (نه API-SSL).</li><li>برای این اتصال نیازی به گواهی SSL نیست؛ API معمولی رمزنگاری ندارد، پس پورت 8728 را فقط برای IP سرور پنل باز کنید و ترجیحاً ارتباط را از VPN عبور دهید.</li><li>کاربر API اختصاصی با حداقل دسترسی لازم برای خواندن PPP Active و System Identity بسازید.</li><li>در فایروال MikroTik دسترسی پورت TCP/8728 را فقط به IP سرور پنل محدود کنید.</li></ul><p class="form-hint">کلید رمزنگاری MIKROTIK_CREDENTIAL_KEY باید در فایل .env سرور تنظیم شده باشد. راهنمای کامل در MIKROTIK_RECONCILIATION.md قرار دارد.</p></div>
 <?php require_once __DIR__.'/../includes/layout_footer.php'; ?>
