@@ -11,7 +11,7 @@ php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 Put it in the server's private .env as MIKROTIK_CREDENTIAL_KEY=... . Do not commit the real key. Keep it unchanged and backed up; losing it makes stored router passwords undecryptable.
 
 ## 3. MikroTik
-Create a dedicated API user with read-only permissions sufficient to read PPP active sessions and system identity. Enable API-SSL (normally TCP 8729), install a certificate trusted by the PHP server, and restrict the router firewall to the panel server IP. The PHP client verifies TLS certificates; self-signed/untrusted certificates are rejected. The API host must match the certificate name.
+Create a dedicated API user with read-only permissions sufficient to read PPP active sessions and system identity. Enable the standard MikroTik API service on TCP port 8728. This integration does not use API-SSL and does not require a router certificate. Restrict the router firewall so only the panel server can reach TCP/8728. The standard API is unencrypted; preferably carry it inside a VPN/WireGuard tunnel and never expose it to the public internet.
 
 ## 4. Panel
 Open NAS devices and use the MikroTik API settings link for the relevant router. Save credentials, test the connection, and only then enable automatic reconciliation. Automatic sync is off by default.
