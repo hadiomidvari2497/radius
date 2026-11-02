@@ -22,12 +22,11 @@ function decryptMikrotikPassword(string $encoded): string {
 
 final class RouterOsApiClient {
     private $socket;
-    public function __construct(string $host, int $port, int $timeout = 5) {
+    public function __construct(string $host, int $port = 8728, int $timeout = 5) {
         if (!filter_var($host, FILTER_VALIDATE_IP) && !preg_match('/^[a-z0-9.-]+$/i', $host)) throw new InvalidArgumentException('Invalid API host.');
-        $context = stream_context_create(['ssl' => ['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false,'peer_name'=>$host,'SNI_enabled'=>true]]);
         $errno=0; $errstr='';
-        $this->socket = @stream_socket_client('tls://'.$host.':'.$port, $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT, $context);
-        if (!$this->socket) throw new RuntimeException('API-SSL connection failed: '.$errstr.' ('.$errno.')');
+        $this->socket = @stream_socket_client('tcp://'.$host.':'.$port, $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT);
+        if (!$this->socket) throw new RuntimeException('MikroTik API connection failed: '.$errstr.' ('.$errno.')');
         stream_set_timeout($this->socket, $timeout);
     }
     private function writeAll(string $data): void {
@@ -94,7 +93,7 @@ final class RouterOsApiClient {
 }
 function connectMikrotikNas(array $nas): RouterOsApiClient {
     $host=trim((string)($nas['api_host']?:$nas['nas_ip']));
-    $client=new RouterOsApiClient($host,(int)($nas['api_port']?:8729));
+    $client=new RouterOsApiClient($host,(int)($nas['api_port']?:8728));
     try { $client->login((string)$nas['api_username'],decryptMikrotikPassword((string)$nas['api_password_enc'])); return $client; }
     catch(Throwable $e){$client->close();throw $e;}
 }
