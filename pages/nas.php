@@ -153,6 +153,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                         <td class="text-muted"><?php echo e($d['description']) ?: '-'; ?></td>
                         <td>
                             <div class="btn-group">
+                                <?php if ($d['nas_type'] === 'mikrotik'): ?><a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/nas_api.php?id=<?php echo (int)$d['id']; ?>">MikroTik API</a><?php endif; ?>
                                 <button class="btn btn-secondary btn-sm" data-modal-open="edit-nas-<?php echo $d['id']; ?>"><?php echo __('edit'); ?></button>
                                 <form method="POST" data-confirm="<?php echo __e('confirm_delete_device', ['name' => e($d['name'])]); ?>">
                                     <?php echo csrfField(); ?>
