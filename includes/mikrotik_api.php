@@ -75,9 +75,15 @@ final class RouterOsApiClient {
         }
     }
     public function login(string $username,string $password): void {
-        $reply=$this->command(['/login','=name='.$username,'=password='.$password]);
-        if(isset($reply[0]['ret'])) {
-            $challenge=hex2bin($reply[0]['ret']); if($challenge===false)throw new RuntimeException('Invalid login challenge.');
+        try {
+            $this->command(['/login','=name='.$username,'=password='.$password]);
+            return;
+        } catch (Throwable $plainLoginError) {
+            // Legacy RouterOS API (pre-6.43) uses challenge-response login.
+            $challengeReply=$this->command(['/login']);
+            if (!isset($challengeReply[0]['ret'])) throw $plainLoginError;
+            $challenge=hex2bin($challengeReply[0]['ret']);
+            if ($challenge===false) throw new RuntimeException('Invalid login challenge.');
             $this->command(['/login','=name='.$username,'=response=00'.md5("\0".$password.$challenge)]);
         }
     }
