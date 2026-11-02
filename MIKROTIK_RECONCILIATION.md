@@ -1,7 +1,7 @@
 # MikroTik OVPN/L2TP session reconciliation
 
 ## 1. Database
-Run database/migration_mikrotik_api.sql once against the radius_panel database.
+Run database/migrations/202611020001_mikrotik_api.sql once against the radius_panel database.
 
 ## 2. Encryption key
 Generate a 32-byte key:
