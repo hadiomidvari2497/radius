@@ -60,6 +60,28 @@ function apiParam(string $key, ?string $default = null): ?string {
     return $json[$key] ?? ($_POST[$key] ?? ($_GET[$key] ?? $default));
 }
 
+/** Check whether the authenticated API user may use an active plan. */
+function apiCanUsePlan(PDO $db, int $planId): bool {
+    if ($planId <= 0) return false;
+    if (apiIsAdmin()) {
+        $stmt = $db->prepare('SELECT id FROM plans WHERE id = :id AND is_active = 1');
+        $stmt->execute(['id' => $planId]);
+        return (bool) $stmt->fetchColumn();
+    }
+    $stmt = $db->prepare(
+        "SELECT p.id FROM plans p
+         JOIN panel_users owner ON owner.id = p.owner_id
+         JOIN roles owner_role ON owner_role.id = owner.role_id
+         WHERE p.id = :pid AND p.is_active = 1
+           AND (p.owner_id = :uid OR (owner_role.name = 'admin' AND EXISTS (
+               SELECT 1 FROM reseller_plan_access rpa
+               WHERE rpa.reseller_id = :rid AND rpa.plan_id = p.id
+           )))"
+    );
+    $stmt->execute(['pid' => $planId, 'uid' => $_SESSION['user_id'], 'rid' => $_SESSION['user_id']]);
+    return (bool) $stmt->fetchColumn();
+}
+
 // ── Read request body once ────────────────────────────────
 $raw = file_get_contents('php://input');
 $body = json_decode($raw, true) ?: [];
@@ -204,7 +226,7 @@ if ($action === 'create_account') {
         $planStmt->execute(['id' => $planId]);
         $plan = $planStmt->fetch();
         if (!$plan) apiError('Plan not found.', 404);
-        if (!apiIsAdmin() && (int) $plan['owner_id'] !== (int) $_SESSION['user_id']) {
+        if (!apiCanUsePlan($panelDb, $planId)) {
             apiError('You cannot assign this plan.', 403);
         }
         if ($plan) {
@@ -340,6 +362,7 @@ if ($action === 'renew_account') {
     $planStmt->execute(['id' => $planId]);
     $plan = $planStmt->fetch();
     if (!$plan) apiError('Plan not found.', 404);
+    if (!apiCanUsePlan($panelDb, $planId)) apiError('You cannot use this plan.', 403);
 
     $expiresAt = $plan['duration_days'] > 0
         ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days"))
@@ -380,13 +403,19 @@ if ($action === 'list_plans') {
         $stmt = $panelDb->query('SELECT p.*, pu.username AS owner_name FROM plans p LEFT JOIN panel_users pu ON pu.id=p.owner_id ORDER BY p.id DESC');
     } else {
         $stmt = $panelDb->prepare(
-            'SELECT p.*, pu.username AS owner_name
+            "SELECT p.*, pu.username AS owner_name
              FROM plans p LEFT JOIN panel_users pu ON pu.id=p.owner_id
-             WHERE p.owner_id = :uid
-                OR p.owner_id IN (SELECT id FROM panel_users WHERE role_id = (SELECT id FROM roles WHERE name = "admin"))
-             ORDER BY p.id DESC'
+             WHERE p.is_active = 1 AND (
+                 p.owner_id = :uid OR EXISTS (
+                     SELECT 1 FROM reseller_plan_access rpa
+                     JOIN panel_users owner ON owner.id = p.owner_id
+                     JOIN roles owner_role ON owner_role.id = owner.role_id
+                     WHERE rpa.reseller_id = :rid AND rpa.plan_id = p.id AND owner_role.name = 'admin'
+                 )
+             )
+             ORDER BY p.id DESC"
         );
-        $stmt->execute(['uid' => $_SESSION['user_id']]);
+        $stmt->execute(['uid' => $_SESSION['user_id'], 'rid' => $_SESSION['user_id']]);
     }
     apiSuccess(['plans' => $stmt->fetchAll()]);
 }
@@ -398,6 +427,7 @@ if ($action === 'get_plan') {
     $stmt->execute(['id' => $planId]);
     $plan = $stmt->fetch();
     if (!$plan) apiError('Plan not found.', 404);
+    if (!apiIsAdmin() && !apiCanUsePlan($panelDb, $planId)) apiError('Plan not found or access denied.', 404);
     apiSuccess(['plan' => $plan]);
 }
 
