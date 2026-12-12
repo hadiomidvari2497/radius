@@ -217,6 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
     $mode = $_POST['mode'] ?? 'generate';
     $defaultGroupId = !empty($_POST['group_id']) ? (int)$_POST['group_id'] : null;
     $defaultPlanId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
+    if ($defaultPlanId && !canUsePlan($defaultPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/bulk_create.php', __('plan_not_available'), 'error');
     $success = 0; $fail = 0; $errors = [];
     $createdAccounts = [];
 
@@ -358,6 +359,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
                 continue;
             }
 
+            if ($planId && !canUsePlan($planId)) { $fail++; $errors[] = __('plan_not_available'); continue; }
             $planExpiresAt = null;
             $plan = null;
             if ($planId) {

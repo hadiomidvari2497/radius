@@ -7,6 +7,23 @@ requirePermission('resellers.manage');
 $pageTitle = __('manage_resellers');
 $panelDb = getPanelDB();
 
+$adminPlans = $panelDb->query(
+    "SELECT p.id, p.name FROM plans p
+     JOIN panel_users owner ON owner.id = p.owner_id
+     JOIN roles owner_role ON owner_role.id = owner.role_id
+     WHERE owner_role.name = 'admin' AND p.is_active = 1 ORDER BY p.name"
+)->fetchAll();
+$saveResellerPlanAccess = static function (PDO $db, int $resellerId, array $planIds): void {
+    $db->prepare('DELETE FROM reseller_plan_access WHERE reseller_id = :id')->execute(['id' => $resellerId]);
+    $planIds = array_values(array_unique(array_filter(array_map('intval', $planIds), static fn($id) => $id > 0)));
+    if (!$planIds) return;
+    $placeholders = implode(',', array_fill(0, count($planIds), '?'));
+    $valid = $db->prepare("SELECT p.id FROM plans p JOIN panel_users owner ON owner.id=p.owner_id JOIN roles owner_role ON owner_role.id=owner.role_id WHERE owner_role.name='admin' AND p.id IN ($placeholders)");
+    $valid->execute($planIds);
+    $insert = $db->prepare('INSERT IGNORE INTO reseller_plan_access (reseller_id, plan_id) VALUES (:rid, :pid)');
+    foreach ($valid->fetchAll(PDO::FETCH_COLUMN) as $planId) $insert->execute(['rid'=>$resellerId,'pid'=>(int)$planId]);
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
         redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('invalid_request'), 'error');
@@ -36,7 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'u' => $username, 'p' => password_hash($password, PASSWORD_BCRYPT), 'fn' => $fullName, 'em' => $email,
                 'rid' => $roleId, 'pid' => $_SESSION['user_id'], 'quota' => $userQuota, 'cmp' => $canManagePlans, 'cda' => $canDelete,
             ]);
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_created', 'panel_user', (int) $panelDb->lastInsertId(), $username);
+            $newResellerId = (int) $panelDb->lastInsertId();
+            $saveResellerPlanAccess($panelDb, $newResellerId, $_POST['admin_plan_ids'] ?? []);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_created', 'panel_user', $newResellerId, $username);
             redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_created'), 'success');
         } catch (PDOException $e) {
             redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('username_taken'), 'error');
@@ -57,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
              WHERE id=:id AND role_id = (SELECT id FROM roles WHERE name = "reseller")'
         );
         $stmt->execute(['fn'=>$fullName,'em'=>$email,'quota'=>$userQuota,'cmp'=>$canManagePlans,'cda'=>$canDelete,'id'=>$resellerId]);
+        $saveResellerPlanAccess($panelDb, $resellerId, $_POST['admin_plan_ids'] ?? []);
 
         if ($newPassword !== '' && strlen($newPassword) >= 6) {
             $panelDb->prepare('UPDATE panel_users SET password_hash=:p WHERE id=:id')
@@ -92,6 +112,8 @@ $resellers = $panelDb->query(
      WHERE pu.role_id = (SELECT id FROM roles WHERE name = 'reseller')
      ORDER BY pu.created_at DESC"
 )->fetchAll();
+$resellerPlanAccess = [];
+foreach ($panelDb->query('SELECT reseller_id, plan_id FROM reseller_plan_access')->fetchAll() as $accessRow) $resellerPlanAccess[(int)$accessRow['reseller_id']][] = (int)$accessRow['plan_id'];
 
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
@@ -169,6 +191,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <input type="number" name="user_quota" class="form-control" min="0" placeholder="<?php echo __e('empty_unlimited'); ?>">
             </div>
             <div class="form-group form-check"><input type="checkbox" name="can_manage_plans" id="cmp-new"><label for="cmp-new"><?php echo __('can_manage_plans_label'); ?></label></div>
+<div class="form-group"><label class="form-label"><?php echo __('admin_plan_access'); ?></label><div class="form-hint"><?php echo __('admin_plan_access_hint'); ?></div><div style="max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:10px;"><?php if (empty($adminPlans)): ?><span class="text-muted"><?php echo __('no_admin_plans_available'); ?></span><?php endif; ?><?php foreach ($adminPlans as $adminPlan): ?><label class="form-check" style="display:flex;gap:8px;align-items:center;margin:6px 0;"><input type="checkbox" name="admin_plan_ids[]" value="<?php echo (int)$adminPlan['id']; ?>"><span><?php echo e($adminPlan['name']); ?></span></label><?php endforeach; ?></div></div>
             <div class="form-group form-check"><input type="checkbox" name="can_delete_accounts" id="cda-new"><label for="cda-new"><?php echo __('can_delete_accounts'); ?></label></div>
             <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;"><?php echo __('create_reseller_label'); ?></button>
         </form>
@@ -193,6 +216,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <input type="number" name="user_quota" class="form-control" min="0" value="<?php echo e((string) $r['user_quota']); ?>" placeholder="<?php echo __e('empty_unlimited'); ?>">
             </div>
             <div class="form-group form-check"><input type="checkbox" name="can_manage_plans" id="cmp-<?php echo $r['id']; ?>" <?php echo $r['can_manage_plans']?'checked':''; ?>><label for="cmp-<?php echo $r['id']; ?>"><?php echo __('can_manage_plans_label'); ?></label></div>
+<div class="form-group"><label class="form-label"><?php echo __('admin_plan_access'); ?></label><div class="form-hint"><?php echo __('admin_plan_access_hint'); ?></div><div style="max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:10px;"><?php if (empty($adminPlans)): ?><span class="text-muted"><?php echo __('no_admin_plans_available'); ?></span><?php endif; ?><?php foreach ($adminPlans as $adminPlan): ?><label class="form-check" style="display:flex;gap:8px;align-items:center;margin:6px 0;"><input type="checkbox" name="admin_plan_ids[]" value="<?php echo (int)$adminPlan['id']; ?>" <?php echo in_array((int)$adminPlan['id'], $resellerPlanAccess[(int)$r['id']] ?? [], true) ? 'checked' : ''; ?>><span><?php echo e($adminPlan['name']); ?></span></label><?php endforeach; ?></div></div>
             <div class="form-group form-check"><input type="checkbox" name="can_delete_accounts" id="cda-<?php echo $r['id']; ?>" <?php echo $r['can_delete_accounts']?'checked':''; ?>><label for="cda-<?php echo $r['id']; ?>"><?php echo __('can_delete_accounts'); ?></label></div>
             <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;"><?php echo __('save_changes'); ?></button>
         </form>

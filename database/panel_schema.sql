@@ -91,6 +91,19 @@ CREATE TABLE plans (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
+-- دسترسی انتخابی ریسلرها به پلن‌های ساخته‌شده توسط ادمین
+-- ---------------------------------------------------------------------
+CREATE TABLE reseller_plan_access (
+    reseller_id INT NOT NULL,
+    plan_id INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (reseller_id, plan_id),
+    KEY idx_reseller_plan_access_plan (plan_id),
+    FOREIGN KEY (reseller_id) REFERENCES panel_users(id) ON DELETE CASCADE,
+    FOREIGN KEY (plan_id) REFERENCES plans(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
 -- اکانت‌های RADIUS (متادیتای مدیریتی؛ خود رکورد auth در radcheck دیتابیس radius است)
 -- ---------------------------------------------------------------------
 CREATE TABLE accounts (

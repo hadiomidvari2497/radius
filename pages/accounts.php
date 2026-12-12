@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $groupId  = !empty($_POST['group_id']) ? (int) $_POST['group_id'] : null;
         $planId   = !empty($_POST['plan_id']) ? (int) $_POST['plan_id'] : null;
         $note     = trim($_POST['note'] ?? '');
+        if ($planId && !canUsePlan($planId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
 
         $quota = checkUserQuota();
 
@@ -130,6 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $note     = trim($_POST['note'] ?? '');
         $newPassword = $_POST['password'] ?? '';
         $newPlanId = !empty($_POST['plan_id']) ? (int) $_POST['plan_id'] : null;
+        if ($newPlanId && $newPlanId !== (int)$account['plan_id'] && !canUsePlan($newPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
 
         try {
             $panelDb->beginTransaction();
@@ -273,7 +275,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $planStmt = $panelDb->prepare('SELECT * FROM plans WHERE id = :id');
             $planStmt->execute(['id' => $acc['plan_id']]);
             $plan = $planStmt->fetch();
-            if (!$plan) { $counts['fail']++; continue; }
+            if (!$plan || !canUsePlan((int)$acc['plan_id'])) { $counts['fail']++; continue; }
 
             $newExpiresAt = $plan['duration_days'] > 0
                 ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days")) : null;
@@ -343,6 +345,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $planStmt->execute(['id' => $newPlanId]);
         $plan = $planStmt->fetch();
         if (!$plan) { redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_found'), 'error'); }
+        if (!canUsePlan($newPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
         $planExpiresAt = $plan['duration_days'] > 0 ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days")) : null;
         $count = 0;
         foreach ($ids as $aid) {

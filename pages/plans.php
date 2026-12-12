@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/../includes/account_helpers.php';
 
-$canView = canManagePlans() || (isAdmin() && hasPermission('plans.view'));
+$assignablePlans = getAssignablePlans();
+$canView = canManagePlans() || (isAdmin() && hasPermission('plans.view')) || (isReseller() && !empty($assignablePlans));
 if (!$canView) {
     http_response_code(403);
     die(__('no_section_access'));
@@ -102,12 +103,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$plans = getAssignablePlans();
-// تعداد اکانت‌های فعال روی هر پلن
+$plans = $assignablePlans;
+// فهرست اکانت‌های استفاده‌کننده؛ ریسلر فقط اکانت‌های خودش را می‌بیند.
+$usageSql = 'SELECT a.id, a.username, a.full_name, a.mobile FROM accounts a WHERE a.plan_id = :plan_id';
+if (!isAdmin()) $usageSql .= ' AND a.owner_id = :owner_id';
+$usageSql .= ' ORDER BY a.username';
+$usageStmt = $panelDb->prepare($usageSql);
 foreach ($plans as &$p) {
-    $c = $panelDb->prepare('SELECT COUNT(*) AS c FROM accounts WHERE plan_id = :id');
-    $c->execute(['id' => $p['id']]);
-    $p['usage_count'] = (int) $c->fetch()['c'];
+    $params = ['plan_id'=>(int)$p['id']];
+    if (!isAdmin()) $params['owner_id'] = (int)$_SESSION['user_id'];
+    $usageStmt->execute($params);
+    $p['usage_accounts'] = $usageStmt->fetchAll();
+    $p['usage_count'] = count($p['usage_accounts']);
 }
 unset($p);
 
@@ -120,7 +127,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             <h2 class="card-title"><?php echo __('subscription_plans_label'); ?></h2>
             <div class="card-subtitle"><?php echo __('plans_subtitle'); ?></div>
         </div>
-        <button class="btn btn-primary" data-modal-open="modal-create-plan"><?php echo __('add_plan'); ?></button>
+        <?php if (canManagePlans()): ?><button class="btn btn-primary" data-modal-open="modal-create-plan"><?php echo __('add_plan'); ?></button><?php endif; ?>
     </div>
 
     <?php if (empty($plans)): ?>
@@ -146,7 +153,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                             ?>
                         </td>
                         <td class="mono"><?php echo $p['simultaneous_use']; ?></td>
-                        <td class="mono"><?php echo $p['usage_count']; ?></td>
+                        <td class="mono"><details><summary style="cursor:pointer;color:var(--primary);font-weight:600;"><?php echo number_format($p['usage_count']); ?> <span class="text-muted" style="font-size:.75rem;"><?php echo __('view_accounts'); ?></span></summary><div style="min-width:240px;max-width:480px;max-height:260px;overflow:auto;padding:10px;margin-top:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);"><?php if (empty($p['usage_accounts'])): ?><span class="text-muted"><?php echo __('no_accounts_for_plan'); ?></span><?php else: ?><?php foreach ($p['usage_accounts'] as $usedAccount): ?><div style="padding:7px 0;border-bottom:1px solid var(--border);"><a href="<?php echo APP_BASE_URL; ?>/pages/account_detail.php?id=<?php echo (int)$usedAccount['id']; ?>" class="mono"><strong><?php echo e($usedAccount['username']); ?></strong></a><?php if (!empty($usedAccount['full_name'])): ?><span class="text-muted"> — <?php echo e($usedAccount['full_name']); ?></span><?php endif; ?><?php if (!empty($usedAccount['mobile'])): ?><div class="text-muted" style="font-size:.75rem;"><?php echo e($usedAccount['mobile']); ?></div><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div></details></td>
                         <?php if (isAdmin()): ?><td class="text-muted"><?php echo e($p['owner_username']); ?></td><?php endif; ?>
                         <td>
                             <form method="POST" style="display:inline;">
@@ -158,17 +165,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                                 </button>
                             </form>
                         </td>
-                        <td>
-                            <div class="btn-group">
-                                <button class="btn btn-secondary btn-sm" data-modal-open="edit-plan-<?php echo $p['id']; ?>"><?php echo __('edit'); ?></button>
-                                <form method="POST" data-confirm="<?php echo __e('confirm_delete_plan', ['name' => e($p['name'])]); ?>">
-                                    <?php echo csrfField(); ?>
-                                    <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="plan_id" value="<?php echo $p['id']; ?>">
-                                    <button type="submit" class="btn btn-danger btn-sm"><?php echo __('delete'); ?></button>
-                                </form>
-                            </div>
-                        </td>
+                        <td><?php if (canManagePlans() && (isAdmin() || (int)$p['owner_id'] === (int)$_SESSION['user_id'])): ?><div class="btn-group"><button class="btn btn-secondary btn-sm" data-modal-open="edit-plan-<?php echo $p['id']; ?>"><?php echo __('edit'); ?></button><form method="POST" data-confirm="<?php echo __e('confirm_delete_plan', ['name' => e($p['name'])]); ?>"><?php echo csrfField(); ?><input type="hidden" name="action" value="delete"><input type="hidden" name="plan_id" value="<?php echo $p['id']; ?>"><button type="submit" class="btn btn-danger btn-sm"><?php echo __('delete'); ?></button></form></div><?php else: ?><span class="text-muted"><?php echo __('view_only'); ?></span><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -247,9 +244,9 @@ function renderPlanForm(string $modalId, string $title, string $action, ?array $
     <?php
 }
 
-renderPlanForm('modal-create-plan', __('new_plan'), 'create');
-foreach ($plans as $p) {
-    renderPlanForm('edit-plan-' . $p['id'], __('edit_plan'), 'update', $p);
+if (canManagePlans()) {
+    renderPlanForm('modal-create-plan', __('new_plan'), 'create');
+    foreach ($plans as $p) if (isAdmin() || (int)$p['owner_id'] === (int)$_SESSION['user_id']) renderPlanForm('edit-plan-' . $p['id'], __('edit_plan'), 'update', $p);
 }
 ?>
 

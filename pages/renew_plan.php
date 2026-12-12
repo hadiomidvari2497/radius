@@ -57,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$plan) {
             redirectWithMessage(APP_BASE_URL . '/pages/renew_plan.php?id=' . $accountId, __('current_plan_deleted'), 'error');
         }
+        if (!canUsePlan((int)$account['plan_id'])) redirectWithMessage(APP_BASE_URL . '/pages/renew_plan.php?id=' . $accountId, __('plan_not_available'), 'error');
 
         $resetTraffic = isset($_POST['reset_traffic']) && $_POST['reset_traffic'] == '1';
         $durationDays = $plan['duration_days'];
@@ -132,6 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$plan) {
             redirectWithMessage(APP_BASE_URL . '/pages/renew_plan.php?id=' . $accountId, __('plan_not_found_selected'), 'error');
         }
+        if (!canUsePlan($newPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/renew_plan.php?id=' . $accountId, __('plan_not_available'), 'error');
 
         $assignedAt = date('Y-m-d H:i:s');
         $newExpiresAt = $plan['duration_days'] > 0

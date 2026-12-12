@@ -107,7 +107,7 @@ function getOwnGroups(): array
 /**
  * لیست پلن‌های قابل‌انتخاب برای کاربر فعلی.
  * ادمین: همه پلن‌های فعال را می‌بیند.
- * ریسلر: پلن‌های خودش + پلن‌های ادمینی که والدش است (یا همه پلن‌های ادمین‌ساخته، چون پلن سراسری است).
+ * ریسلر: پلن‌های خودش + پلن‌های ادمینی که دسترسی آن‌ها صراحتاً برایش فعال شده است.
  */
 function getAssignablePlans(): array
 {
@@ -120,17 +120,34 @@ function getAssignablePlans(): array
         return $stmt->fetchAll();
     }
 
-    // ریسلر: پلن‌های خودش + پلن‌هایی که توسط هر ادمین ساخته شده‌اند (پلن سراسری/عمومی)
+    // ریسلر فقط پلن‌های خودش و پلن‌های ادمینی را می‌بیند که به او واگذار شده‌اند.
     $stmt = getPanelDB()->prepare(
-        "SELECT p.*, pu.username AS owner_username
-         FROM plans p
+        "SELECT p.*, pu.username AS owner_username FROM plans p
          JOIN panel_users pu ON pu.id = p.owner_id
-         WHERE p.is_active = 1
-           AND (p.owner_id = :uid OR pu.role_id = (SELECT id FROM roles WHERE name = 'admin'))
-         ORDER BY p.name"
+         WHERE p.is_active = 1 AND (p.owner_id = :uid OR EXISTS (
+             SELECT 1 FROM reseller_plan_access rpa WHERE rpa.reseller_id = :rid AND rpa.plan_id = p.id
+         )) ORDER BY p.name"
     );
-    $stmt->execute(['uid' => $_SESSION['user_id']]);
+    $stmt->execute(['uid' => $_SESSION['user_id'], 'rid' => $_SESSION['user_id']]);
     return $stmt->fetchAll();
+}
+
+function canUsePlan(int $planId): bool
+{
+    if ($planId <= 0) return false;
+    if (isAdmin()) {
+        $stmt = getPanelDB()->prepare('SELECT id FROM plans WHERE id = :id AND is_active = 1');
+        $stmt->execute(['id' => $planId]);
+        return (bool) $stmt->fetchColumn();
+    }
+    $stmt = getPanelDB()->prepare(
+        "SELECT p.id FROM plans p JOIN panel_users owner ON owner.id=p.owner_id JOIN roles owner_role ON owner_role.id=owner.role_id
+         WHERE p.id=:pid AND p.is_active=1 AND (p.owner_id=:uid OR (owner_role.name='admin' AND EXISTS (
+             SELECT 1 FROM reseller_plan_access rpa WHERE rpa.reseller_id=:rid AND rpa.plan_id=p.id
+         )))"
+    );
+    $stmt->execute(['pid'=>$planId,'uid'=>$_SESSION['user_id'],'rid'=>$_SESSION['user_id']]);
+    return (bool) $stmt->fetchColumn();
 }
 
 /**
