@@ -153,25 +153,41 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      - name: Setup MySQL client
-        run: sudo apt-get update && sudo apt-get install -y mysql-client
-      - name: Wait for MySQL
+      - name: Setup PHP with MySQL PDO
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo, pdo_mysql
+      - name: Validate database schema and migrations
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: radius_panel
+          DB_USER: root
+          DB_PASSWORD: root
         run: |
-          for i in {1..30}; do
-            mysqladmin ping -h 127.0.0.1 -u root -proot --silent && break
-            sleep 2
-          done
-      - name: Run schema
-        run: mysql -h 127.0.0.1 -u root -proot radius_panel < database/panel_schema.sql
-      - name: Run migrations
-        run: |
-          shopt -s nullglob
-          for f in database/migrations/*.sql; do
-            echo "Running $f..."
-            mysql -h 127.0.0.1 -u root -proot radius_panel < "$f"
-          done
-      - name: Verify tables created
-        run: mysql -h 127.0.0.1 -u root -proot radius_panel -e "SHOW TABLES;"
+          php <<'PHP'
+          <?php
+          $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), getenv('DB_NAME'));
+          $pdo = new PDO($dsn, getenv('DB_USER'), getenv('DB_PASSWORD'), [
+              PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+              PDO::MYSQL_ATTR_MULTI_STATEMENTS => true,
+          ]);
+
+          $schema = 'database/panel_schema.sql';
+          echo "Running {$schema}...\\n";
+          $pdo->exec(file_get_contents($schema));
+
+          foreach (glob('database/migrations/*.sql') ?: [] as $migration) {
+              echo "Running {$migration}...\\n";
+              $pdo->exec(file_get_contents($migration));
+          }
+
+          $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+          if (!$tables) {
+              throw new RuntimeException('Schema validation failed: no tables were created.');
+          }
+          echo 'Schema validation passed: ' . count($tables) . " tables created.\\n";
+          PHP
 
   test:
     name: Tests
