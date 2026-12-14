@@ -97,6 +97,100 @@ if (!empty($visibleUsernames)) {
 
 $response['online_count'] = $onlineCount;
 
+/*
+ * Live network snapshot. Reuse the account scope already loaded above so the
+ * dashboard does not need a second endpoint or a second account lookup.
+ */
+$liveNasRows = [];
+$liveSessionRows = [];
+$activeNasCount = 0;
+$activeUploadBytes = 0.0;
+$activeDownloadBytes = 0.0;
+
+if (!empty($visibleUsernames)) {
+    $livePlaceholders = implode(',', array_fill(0, count($visibleUsernames), '?'));
+    $liveWhere = " FROM radacct WHERE acctstoptime IS NULL AND username IN ($livePlaceholders)";
+
+    $liveNasStmt = $radiusDb->prepare(
+        "SELECT nasipaddress, COUNT(*) AS sessions,
+                COALESCE(SUM(acctinputoctets), 0) AS upload_bytes,
+                COALESCE(SUM(acctoutputoctets), 0) AS download_bytes"
+        . $liveWhere . " GROUP BY nasipaddress ORDER BY sessions DESC LIMIT 10"
+    );
+    $liveNasStmt->execute($visibleUsernames);
+    $liveNasRows = $liveNasStmt->fetchAll();
+
+    $liveSessionStmt = $radiusDb->prepare(
+        "SELECT username, nasipaddress, acctstarttime, acctinputoctets,
+                acctoutputoctets, callingstationid"
+        . $liveWhere . " ORDER BY acctstarttime DESC LIMIT 8"
+    );
+    $liveSessionStmt->execute($visibleUsernames);
+    $liveSessionRows = $liveSessionStmt->fetchAll();
+
+    $liveNasCountStmt = $radiusDb->prepare(
+        "SELECT COUNT(DISTINCT nasipaddress)" . $liveWhere
+    );
+    $liveNasCountStmt->execute($visibleUsernames);
+    $activeNasCount = (int) $liveNasCountStmt->fetchColumn();
+
+    $liveTotalsStmt = $radiusDb->prepare(
+        "SELECT COALESCE(SUM(acctinputoctets), 0) AS upload_bytes,
+                COALESCE(SUM(acctoutputoctets), 0) AS download_bytes"
+        . $liveWhere
+    );
+    $liveTotalsStmt->execute($visibleUsernames);
+    $liveTotals = $liveTotalsStmt->fetch();
+    $activeUploadBytes = (float) ($liveTotals['upload_bytes'] ?? 0);
+    $activeDownloadBytes = (float) ($liveTotals['download_bytes'] ?? 0);
+}
+
+$formatLiveBytes = static function (float $bytes): string {
+    $mb = $bytes / 1048576;
+    if ($mb >= 1048576) return number_format($mb / 1048576, 2) . ' TB';
+    if ($mb >= 1024) return number_format($mb / 1024, 2) . ' GB';
+    return number_format($mb, 1) . ' MB';
+};
+
+$liveNas = [];
+foreach ($liveNasRows as $row) {
+    $liveNas[] = [
+        'ip' => (string) ($row['nasipaddress'] ?: 'Unknown'),
+        'sessions' => (int) $row['sessions'],
+        'upload' => $formatLiveBytes((float) $row['upload_bytes']),
+        'download' => $formatLiveBytes((float) $row['download_bytes']),
+    ];
+}
+
+$liveSessions = [];
+foreach ($liveSessionRows as $row) {
+    $startedAt = strtotime((string) $row['acctstarttime']) ?: time();
+    $seconds = max(0, time() - $startedAt);
+    $hours = (int) floor($seconds / 3600);
+    $duration = $hours > 0
+        ? $hours . ':' . gmdate('i:s', $seconds % 3600)
+        : gmdate('i:s', $seconds);
+    $liveSessions[] = [
+        'username' => (string) $row['username'],
+        'nas_ip' => (string) ($row['nasipaddress'] ?? ''),
+        'duration' => $duration,
+        'upload' => $formatLiveBytes((float) $row['acctinputoctets']),
+        'download' => $formatLiveBytes((float) $row['acctoutputoctets']),
+    ];
+}
+
+$response['live'] = [
+    'connection' => 'connected',
+    'online_count' => $onlineCount,
+    'active_nas_count' => $activeNasCount,
+    'active_upload' => $formatLiveBytes($activeUploadBytes),
+    'active_download' => $formatLiveBytes($activeDownloadBytes),
+    'nas' => $liveNas,
+    'sessions' => $liveSessions,
+    'checked_at' => date(DATE_ATOM),
+];
+
+
 // رشد اکانت‌ها در ۷ روز اخیر (فقط ادمین)
 if (isAdmin()) {
     $growthStmt = $panelDb->query(
