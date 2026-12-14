@@ -173,6 +173,7 @@ window.__hydrate = <?php echo json_encode($hydrate, JSON_UNESCAPED_UNICODE); ?>;
 </script>
 
 <div class="dashboard animate-fade-in">
+    <?php require __DIR__ . '/includes/dashboard_live.php'; ?>
     <!-- ===== آمار سریع ===== -->
     <div class="stats-grid">
         <div class="stat-card primary">
