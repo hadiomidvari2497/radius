@@ -37,7 +37,7 @@
         <article class="chart-card dash-live-panel">
             <div class="dash-live-panel-heading">
                 <div><h3><?php echo __('dash_nas_distribution'); ?></h3><p><?php echo __('dash_nas_distribution_subtitle'); ?></p></div>
-                <a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/nas.php"><?php echo __('dash_manage_nas'); ?></a>
+                <?php if (hasPermission('nas.manage')): ?><a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/nas.php"><?php echo __('dash_manage_nas'); ?></a><?php endif; ?>
             </div>
             <div id="dash-live-nas-list" class="dash-live-nas-list"><div class="dash-live-empty"><?php echo __('dash_loading'); ?></div></div>
         </article>
