@@ -4,12 +4,12 @@
 <section class="dash-live-section" id="dash-live-section" aria-live="polite">
     <div class="dash-live-heading">
         <div>
-            <div class="dash-eyebrow"><?php echo isAdmin() ? 'NETWORK OPERATIONS' : 'MY NETWORK'; ?></div>
-            <h2><?php echo isAdmin() ? 'مرکز عملیات شبکه' : 'وضعیت سرویس‌های من'; ?></h2>
-            <p>نمای زنده نشست‌های فعال و ترافیک ثبت‌شده در RADIUS</p>
+            <div class="dash-eyebrow"><?php echo isAdmin() ? __('dash_network_ops') : __('dash_my_network'); ?></div>
+            <h2><?php echo isAdmin() ? __('dash_network_ops') : __('dash_my_network'); ?></h2>
+            <p><?php echo __('dash_live_subtitle'); ?></p>
         </div>
         <div class="dash-live-meta">
-            <span class="dash-live-indicator"><i></i><span id="dash-live-state">در حال اتصال...</span></span>
+            <span class="dash-live-indicator"><i></i><span id="dash-live-state"><?php echo __('dash_connecting'); ?></span></span>
             <span class="dash-last-update" id="dash-live-updated">—</span>
         </div>
     </div>
@@ -17,44 +17,45 @@
     <div class="dash-live-kpis">
         <article class="dash-live-kpi dash-live-kpi-primary">
             <div class="dash-live-kpi-icon"><?php echo icon('users'); ?></div>
-            <div><span>نشست‌های آنلاین</span><strong id="dash-live-online">—</strong><small>بر اساس Accounting فعال</small></div>
+            <div><span><?php echo __('dash_online_sessions'); ?></span><strong id="dash-live-online">—</strong><small><?php echo __('dash_accounting_active'); ?></small></div>
         </article>
         <article class="dash-live-kpi">
             <div class="dash-live-kpi-icon"><?php echo icon('router'); ?></div>
-            <div><span>NAS دارای نشست</span><strong id="dash-live-nas">—</strong><small>دارای حداقل یک نشست فعال</small></div>
+            <div><span><?php echo __('dash_nas_with_sessions'); ?></span><strong id="dash-live-nas">—</strong><small><?php echo __('dash_nas_with_sessions_hint'); ?></small></div>
         </article>
         <article class="dash-live-kpi">
             <div class="dash-live-kpi-icon"><?php echo icon('arrow-up'); ?></div>
-            <div><span>آپلود نشست‌های فعال</span><strong id="dash-live-upload">—</strong><small>مجموع شمارنده‌های جاری</small></div>
+            <div><span><?php echo __('dash_active_upload'); ?></span><strong id="dash-live-upload">—</strong><small><?php echo __('dash_current_counters'); ?></small></div>
         </article>
         <article class="dash-live-kpi">
             <div class="dash-live-kpi-icon"><?php echo icon('arrow-down'); ?></div>
-            <div><span>دانلود نشست‌های فعال</span><strong id="dash-live-download">—</strong><small>مجموع شمارنده‌های جاری</small></div>
+            <div><span><?php echo __('dash_active_download'); ?></span><strong id="dash-live-download">—</strong><small><?php echo __('dash_current_counters'); ?></small></div>
         </article>
     </div>
 
     <div class="dash-live-grid">
         <article class="chart-card dash-live-panel">
             <div class="dash-live-panel-heading">
-                <div><h3>توزیع نشست بین NASها</h3><p>بر اساس IP ثبت‌شده در RADIUS Accounting</p></div>
-                <a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/nas.php">مدیریت NASها</a>
+                <div><h3><?php echo __('dash_nas_distribution'); ?></h3><p><?php echo __('dash_nas_distribution_subtitle'); ?></p></div>
+                <a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/nas.php"><?php echo __('dash_manage_nas'); ?></a>
             </div>
-            <div id="dash-live-nas-list" class="dash-live-nas-list"><div class="dash-live-empty">در حال دریافت اطلاعات...</div></div>
+            <div id="dash-live-nas-list" class="dash-live-nas-list"><div class="dash-live-empty"><?php echo __('dash_loading'); ?></div></div>
         </article>
         <article class="chart-card dash-live-panel">
             <div class="dash-live-panel-heading">
-                <div><h3>آخرین نشست‌های فعال</h3><p>۸ نشست اخیر ثبت‌شده در RADIUS</p></div>
-                <a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/online.php">مشاهده همه</a>
+                <div><h3><?php echo __('dash_latest_sessions'); ?></h3><p><?php echo __('dash_latest_sessions_subtitle'); ?></p></div>
+                <a class="btn btn-secondary btn-sm" href="<?php echo APP_BASE_URL; ?>/pages/online.php"><?php echo __('dash_view_all'); ?></a>
             </div>
-            <div id="dash-live-session-list" class="dash-live-session-list"><div class="dash-live-empty">در حال دریافت اطلاعات...</div></div>
+            <div id="dash-live-session-list" class="dash-live-session-list"><div class="dash-live-empty"><?php echo __('dash_loading'); ?></div></div>
         </article>
     </div>
-    <div class="dash-live-footnote" id="dash-live-footnote">اطلاعات از دیتابیس Accounting خوانده می‌شود؛ تعداد نشست‌ها به‌تنهایی وضعیت روشن بودن روتر را تأیید نمی‌کند.</div>
+    <div class="dash-live-footnote" id="dash-live-footnote"><?php echo __('dash_accounting_note'); ?></div>
 </section>
 
 <script>
 (function () {
     var endpoint = <?php echo json_encode(APP_BASE_URL . '/api/dashboard_live.php'); ?>;
+    var t = window.__t || function (key) { return key; };
     var busy = false;
 
     function node(id) { return document.getElementById(id); }
@@ -70,7 +71,7 @@
         if (!root) return;
         root.replaceChildren();
         if (!rows || !rows.length) {
-            root.appendChild(make('div', 'dash-live-empty', 'در حال حاضر نشست فعالی ثبت نشده است.'));
+            root.appendChild(make('div', 'dash-live-empty', t('dash_no_active_sessions')));
             return;
         }
         rows.forEach(function (item) {
@@ -78,7 +79,7 @@
             var identity = make('div', 'dash-live-nas-identity');
             identity.appendChild(make('strong', '', item.ip));
             identity.appendChild(make('small', '', item.upload + ' آپلود · ' + item.download + ' دانلود'));
-            var count = make('span', 'dash-live-count', String(item.sessions) + ' نشست');
+            var count = make('span', 'dash-live-count', String(item.sessions) + ' ' + t('dash_sessions_suffix'));
             row.append(identity, count);
             root.appendChild(row);
         });
@@ -88,7 +89,7 @@
         if (!root) return;
         root.replaceChildren();
         if (!rows || !rows.length) {
-            root.appendChild(make('div', 'dash-live-empty', 'کاربر آنلاینی برای نمایش وجود ندارد.'));
+            root.appendChild(make('div', 'dash-live-empty', t('dash_no_online_users')));
             return;
         }
         rows.forEach(function (item) {
@@ -98,7 +99,7 @@
             if (item.full_name) user.appendChild(make('small', '', item.full_name));
             var details = make('div', 'dash-live-session-details');
             details.appendChild(make('span', '', item.nas_ip || '—'));
-            details.appendChild(make('span', '', 'مدت ' + item.duration));
+            details.appendChild(make('span', '', t('dash_duration_prefix') + ' ' + item.duration));
             details.appendChild(make('span', '', '↑ ' + item.upload + '  ↓ ' + item.download));
             row.append(user, details);
             root.appendChild(row);
@@ -114,22 +115,22 @@
             })
             .then(function (data) {
                 if (!data.ok) throw new Error('Snapshot unavailable');
-                setText('dash-live-state', 'اتصال برقرار است');
+                setText('dash-live-state', t('dash_connected'));
                 setText('dash-live-online', Number(data.online_count || 0).toLocaleString());
                 setText('dash-live-nas', Number(data.active_nas_count || 0).toLocaleString());
                 setText('dash-live-upload', data.active_upload || '0 MB');
                 setText('dash-live-download', data.active_download || '0 MB');
-                setText('dash-live-updated', 'به‌روزرسانی ' + new Date(data.checked_at).toLocaleTimeString());
+                setText('dash-live-updated', t('dash_updated_at') + ' ' + new Date(data.checked_at).toLocaleTimeString());
                 var indicator = document.querySelector('.dash-live-indicator');
                 if (indicator) indicator.classList.add('is-connected');
                 renderNas(data.nas);
                 renderSessions(data.sessions);
             })
             .catch(function () {
-                setText('dash-live-state', 'داده زنده در دسترس نیست');
+                setText('dash-live-state', t('dash_live_unavailable'));
                 var indicator = document.querySelector('.dash-live-indicator');
                 if (indicator) indicator.classList.remove('is-connected');
-                setText('dash-live-updated', 'خطا در دریافت اطلاعات');
+                setText('dash-live-updated', t('dash_data_unavailable'));
             })
             .finally(function () { busy = false; });
     }
