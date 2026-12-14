@@ -828,4 +828,7 @@ return [
     'dash_duration_prefix' => 'مدت',
     'dash_data_unavailable' => 'خطا در دریافت اطلاعات',
     'dash_accounting_note' => 'اطلاعات از دیتابیس Accounting خوانده می‌شود؛ تعداد نشست‌ها به‌تنهایی وضعیت روشن بودن روتر را تأیید نمی‌کند.',
+
+    'dash_upload_label' => 'آپلود',
+    'dash_download_label' => 'دانلود',
 ];
