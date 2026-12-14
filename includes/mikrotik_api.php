@@ -88,6 +88,21 @@ final class RouterOsApiClient {
     }
     public function identity(): string { $r=$this->command(['/system/identity/print']); return (string)($r[0]['name']??'MikroTik'); }
     public function activePpp(): array { return $this->command(['/ppp/active/print']); }
+    public function systemResource(): array {
+        $rows = $this->command(['/system/resource/print']);
+        return $rows[0] ?? [];
+    }
+    public function routerboardHealth(): array {
+        try {
+            $rows = $this->command(['/system/health/print']);
+            return $rows[0] ?? [];
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+    public function interfacePrint(): array {
+        return $this->command(['/interface/print', '=.proplist=name,type,running,disabled']);
+    }
     public function close(): void { if(is_resource($this->socket))fclose($this->socket); }
     public function __destruct(){ $this->close(); }
 }
