@@ -826,4 +826,7 @@ return [
     'dash_duration_prefix' => 'Duration',
     'dash_data_unavailable' => 'Error loading data',
     'dash_accounting_note' => 'Data is read from the Accounting database; session counts alone do not confirm router reachability.',
+
+    'dash_upload_label' => 'Upload',
+    'dash_download_label' => 'Download',
 ];
