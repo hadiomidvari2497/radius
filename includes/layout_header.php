@@ -148,6 +148,11 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
                 <span class="icon"><?php echo icon('router'); ?></span> <?php echo __('nav.nas'); ?>
             </a>
             <?php endif; ?>
+            <?php if (hasPermission('nas.manage')): ?>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/mikrotik_monitoring.php" class="nav-link <?php echo $currentPage === 'mikrotik_monitoring.php' ? 'active' : ''; ?>">
+                <span class="icon"><?php echo icon('activity'); ?></span> مانیتورینگ MikroTik
+            </a>
+            <?php endif; ?>
             <?php if (hasPermission('activity_log.view')): ?>
             <a href="<?php echo APP_BASE_URL; ?>/pages/activity_log.php" class="nav-link <?php echo $currentPage === 'activity_log.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('history'); ?></span> <?php echo __('nav.activity_log'); ?>
