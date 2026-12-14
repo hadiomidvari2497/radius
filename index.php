@@ -434,6 +434,8 @@ window.__hydrate = <?php echo json_encode($hydrate, JSON_UNESCAPED_UNICODE); ?>;
                     }
                 }
 
+                if (window.updateLiveDashboard && data.live) window.updateLiveDashboard(data.live);
+
                 // بروزرسانی نمودار دونات
                 if (isAdminUser && data.status_distribution && window.updateDonutChart) {
                     window.updateDonutChart(data.status_distribution);
@@ -509,6 +511,8 @@ window.__hydrate = <?php echo json_encode($hydrate, JSON_UNESCAPED_UNICODE); ?>;
         drawChart(data);
         window.updateDonutChart = drawChart;
     }
+
+    refreshStats();
 
     // رفرش خودکار هر ۱۵ ثانیه
     setInterval(function () {
