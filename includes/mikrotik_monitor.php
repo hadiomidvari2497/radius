@@ -15,9 +15,10 @@ function mikrotikSnmpInterfaces(array $nas): array
     $community = decryptMikrotikPassword((string)$nas['snmp_community_enc']);
     $host = trim((string)($nas['api_host'] ?: $nas['nas_ip']));
     if (!filter_var($host,FILTER_VALIDATE_IP) && !preg_match('/^[a-z0-9.-]+$/i',$host)) throw new RuntimeException('Invalid SNMP host.');
-    $opts=['valueretrieval'=>SNMP_VALUE_PLAIN,'quick_print'=>true];
-    $walk = static function(string $oid) use ($host,$community,$opts): array {
-        $r=@snmp2_real_walk($host,$community,$oid,1500000,1,$opts);
+    if (function_exists('snmp_set_quick_print')) @snmp_set_quick_print(true);
+    if (function_exists('snmp_set_valueretrieval') && defined('SNMP_VALUE_PLAIN')) @snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
+    $walk = static function(string $oid) use ($host,$community): array {
+        $r=@snmp2_real_walk($host,$community,$oid,1500000,1);
         return is_array($r)?$r:[];
     };
     $names=$walk('1.3.6.1.2.1.2.2.1.2');
