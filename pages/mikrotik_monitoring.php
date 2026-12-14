@@ -44,8 +44,8 @@ require_once __DIR__.'/../includes/layout_header.php';
   </div>
   <div class="form-hint">آخرین نمونه: <?php echo e($n['checked_at']?:'هنوز نمونه‌ای ثبت نشده'); ?> · API: <?php echo e($n['api_status']?:'-'); ?> · SNMP: <?php echo e($n['snmp_status']?:'-'); ?> · نسخه: <?php echo e($n['router_version']?:'-'); ?> · مدل: <?php echo e($n['routerboard_model']?:'-'); ?></div>
   <?php
-  $ifs=$db->prepare('SELECT if_name,in_bps,out_bps,checked_at FROM mikrotik_interface_samples WHERE nas_id=:id AND id IN (SELECT MAX(id) FROM mikrotik_interface_samples WHERE nas_id=:id GROUP BY if_index) ORDER BY if_name');
-  $ifs->execute(['id'=>$n['id']]); $interfaces=$ifs->fetchAll();
+  $ifs=$db->prepare('SELECT if_name,in_bps,out_bps,checked_at FROM mikrotik_interface_samples WHERE nas_id=:nas1 AND id IN (SELECT MAX(id) FROM mikrotik_interface_samples WHERE nas_id=:nas2 GROUP BY if_index) ORDER BY if_name');
+  $ifs->execute(['nas1'=>$n['id'],'nas2'=>$n['id']]); $interfaces=$ifs->fetchAll();
   ?>
   <?php if($interfaces): ?><div class="table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Interface</th><th>دریافت</th><th>ارسال</th><th>نمونه</th></tr></thead><tbody>
   <?php foreach($interfaces as $i): ?><tr><td class="mono"><?php echo e($i['if_name']); ?></td><td><?php echo $i['in_bps']===null?'-':e(formatBits((int)$i['in_bps'])); ?></td><td><?php echo $i['out_bps']===null?'-':e(formatBits((int)$i['out_bps'])); ?></td><td><?php echo e($i['checked_at']); ?></td></tr><?php endforeach; ?>
