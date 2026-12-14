@@ -28,6 +28,7 @@ try {
     $nasRows = [];
     $sessionRows = [];
     $onlineCount = 0;
+    $activeNasCount = 0;
     $uploadBytes = 0.0;
     $downloadBytes = 0.0;
 
@@ -51,6 +52,10 @@ try {
         );
         $stmt->execute(array_keys($accountMap));
         $sessionRows = $stmt->fetchAll();
+
+        $nasCountStmt = $radiusDb->prepare("SELECT COUNT(DISTINCT nasipaddress) FROM radacct WHERE acctstoptime IS NULL AND username IN ($placeholders)");
+        $nasCountStmt->execute(array_keys($accountMap));
+        $activeNasCount = (int) $nasCountStmt->fetchColumn();
 
         $stmt = $radiusDb->prepare(
             "SELECT COUNT(*) AS sessions,
@@ -106,7 +111,7 @@ try {
         'ok' => true,
         'database' => ['panel' => 'connected', 'radius' => 'connected'],
         'online_count' => $onlineCount,
-        'active_nas_count' => count($nasRows),
+        'active_nas_count' => $activeNasCount ?? 0,
         'active_upload' => $formatBytes($uploadBytes),
         'active_download' => $formatBytes($downloadBytes),
         'nas' => $nas,
