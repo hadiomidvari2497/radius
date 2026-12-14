@@ -78,7 +78,7 @@
             var row = make('div', 'dash-live-nas-row');
             var identity = make('div', 'dash-live-nas-identity');
             identity.appendChild(make('strong', '', item.ip));
-            identity.appendChild(make('small', '', item.upload + ' آپلود · ' + item.download + ' دانلود'));
+            identity.appendChild(make('small', '', item.upload + ' ' + t('dash_upload_label') + ' · ' + item.download + ' ' + t('dash_download_label')));
             var count = make('span', 'dash-live-count', String(item.sessions) + ' ' + t('dash_sessions_suffix'));
             row.append(identity, count);
             root.appendChild(row);
