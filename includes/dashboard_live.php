@@ -54,9 +54,7 @@
 
 <script>
 (function () {
-    var endpoint = <?php echo json_encode(APP_BASE_URL . '/api/dashboard_live.php'); ?>;
     var t = window.__t || function (key) { return key; };
-    var busy = false;
 
     function node(id) { return document.getElementById(id); }
     function setText(id, value) { var el = node(id); if (el) el.textContent = value; }
@@ -79,8 +77,7 @@
             var identity = make('div', 'dash-live-nas-identity');
             identity.appendChild(make('strong', '', item.ip));
             identity.appendChild(make('small', '', item.upload + ' ' + t('dash_upload_label') + ' · ' + item.download + ' ' + t('dash_download_label')));
-            var count = make('span', 'dash-live-count', String(item.sessions) + ' ' + t('dash_sessions_suffix'));
-            row.append(identity, count);
+            row.append(identity, make('span', 'dash-live-count', String(item.sessions) + ' ' + t('dash_sessions_suffix')));
             root.appendChild(row);
         });
     }
@@ -96,7 +93,6 @@
             var row = make('div', 'dash-live-session-row');
             var user = make('div', 'dash-live-session-user');
             user.appendChild(make('strong', '', item.username));
-            if (item.full_name) user.appendChild(make('small', '', item.full_name));
             var details = make('div', 'dash-live-session-details');
             details.appendChild(make('span', '', item.nas_ip || '—'));
             details.appendChild(make('span', '', t('dash_duration_prefix') + ' ' + item.duration));
@@ -105,36 +101,19 @@
             root.appendChild(row);
         });
     }
-    function refresh() {
-        if (busy || document.visibilityState !== 'visible') return;
-        busy = true;
-        fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } })
-            .then(function (response) {
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                return response.json();
-            })
-            .then(function (data) {
-                if (!data.ok) throw new Error('Snapshot unavailable');
-                setText('dash-live-state', t('dash_connected'));
-                setText('dash-live-online', Number(data.online_count || 0).toLocaleString());
-                setText('dash-live-nas', Number(data.active_nas_count || 0).toLocaleString());
-                setText('dash-live-upload', data.active_upload || '0 MB');
-                setText('dash-live-download', data.active_download || '0 MB');
-                setText('dash-live-updated', t('dash_updated_at') + ' ' + new Date(data.checked_at).toLocaleTimeString());
-                var indicator = document.querySelector('.dash-live-indicator');
-                if (indicator) indicator.classList.add('is-connected');
-                renderNas(data.nas);
-                renderSessions(data.sessions);
-            })
-            .catch(function () {
-                setText('dash-live-state', t('dash_live_unavailable'));
-                var indicator = document.querySelector('.dash-live-indicator');
-                if (indicator) indicator.classList.remove('is-connected');
-                setText('dash-live-updated', t('dash_data_unavailable'));
-            })
-            .finally(function () { busy = false; });
-    }
-    refresh();
-    window.setInterval(refresh, 15000);
+
+    window.updateLiveDashboard = function (data) {
+        if (!data) return;
+        setText('dash-live-state', t('dash_connected'));
+        setText('dash-live-online', Number(data.online_count || 0).toLocaleString());
+        setText('dash-live-nas', Number(data.active_nas_count || 0).toLocaleString());
+        setText('dash-live-upload', data.active_upload || '0 MB');
+        setText('dash-live-download', data.active_download || '0 MB');
+        setText('dash-live-updated', t('dash_updated_at') + ' ' + new Date(data.checked_at).toLocaleTimeString());
+        var indicator = document.querySelector('.dash-live-indicator');
+        if (indicator) indicator.classList.add('is-connected');
+        renderNas(data.nas);
+        renderSessions(data.sessions);
+    };
 })();
 </script>
