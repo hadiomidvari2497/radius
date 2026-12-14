@@ -38,7 +38,7 @@ require_once __DIR__.'/../includes/layout_header.php';
    <span class="badge <?php echo $n['monitor_last_status']==='success'?'status-active':'status-disabled'; ?>"><?php echo e($n['monitor_last_status']?:'غیرفعال'); ?></span></div>
   <div class="grid grid-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0">
    <div><small>CPU</small><h3><?php echo $n['cpu_load']===null?'-':(int)$n['cpu_load'].'%'; ?></h3></div>
-   <div><small>RAM آزاد</small><h3><?php echo $n['free_memory']?e(formatBytes((int)$n['free_memory'])):'-'; ?></h3></div>
+   <div><small>RAM آزاد</small><h3><?php echo $n['free_memory']?e(mikrotikFormatBytes((int)$n['free_memory'])):'-'; ?></h3></div>
    <div><small>Uptime</small><h3><?php echo $n['uptime_seconds']?e(gmdate('d\d H\h i\m', (int)$n['uptime_seconds'])):'-'; ?></h3></div>
    <div><small>Interfaceهای SNMP</small><h3><?php echo (int)$n['interface_count']; ?></h3></div>
   </div>
@@ -48,7 +48,7 @@ require_once __DIR__.'/../includes/layout_header.php';
   $ifs->execute(['nas1'=>$n['id'],'nas2'=>$n['id']]); $interfaces=$ifs->fetchAll();
   ?>
   <?php if($interfaces): ?><div class="table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Interface</th><th>دریافت</th><th>ارسال</th><th>نمونه</th></tr></thead><tbody>
-  <?php foreach($interfaces as $i): ?><tr><td class="mono"><?php echo e($i['if_name']); ?></td><td><?php echo $i['in_bps']===null?'-':e(formatBits((int)$i['in_bps'])); ?></td><td><?php echo $i['out_bps']===null?'-':e(formatBits((int)$i['out_bps'])); ?></td><td><?php echo e($i['checked_at']); ?></td></tr><?php endforeach; ?>
+  <?php foreach($interfaces as $i): ?><tr><td class="mono"><?php echo e($i['if_name']); ?></td><td><?php echo $i['in_bps']===null?'-':e(mikrotikFormatBits((int)$i['in_bps'])); ?></td><td><?php echo $i['out_bps']===null?'-':e(formatBits((int)$i['out_bps'])); ?></td><td><?php echo e($i['checked_at']); ?></td></tr><?php endforeach; ?>
   </tbody></table></div><?php endif; ?>
   <form method="POST" style="margin-top:16px">
    <?php echo csrfField(); ?><input type="hidden" name="nas_id" value="<?php echo (int)$n['id']; ?>">
