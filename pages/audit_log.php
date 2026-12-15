@@ -21,8 +21,13 @@ $filters = [
 $where = [];
 $params = [];
 if ($filters['q'] !== '') {
-    $where[] = '(actor_username LIKE :q OR action LIKE :q OR target_type LIKE :q OR target_id LIKE :q OR details LIKE :q)';
-    $params['q'] = '%' . mb_substr($filters['q'], 0, 100) . '%';
+    $where[] = '(actor_username LIKE :q_user OR action LIKE :q_action OR target_type LIKE :q_type OR target_id LIKE :q_target OR details LIKE :q_details)';
+    $searchValue = '%' . mb_substr($filters['q'], 0, 100) . '%';
+    $params['q_user'] = $searchValue;
+    $params['q_action'] = $searchValue;
+    $params['q_type'] = $searchValue;
+    $params['q_target'] = $searchValue;
+    $params['q_details'] = $searchValue;
 }
 foreach (['action','result','source'] as $field) {
     if ($filters[$field] !== '') {

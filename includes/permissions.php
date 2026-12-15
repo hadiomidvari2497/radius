@@ -70,6 +70,20 @@ function requirePermission(string $permKey): void
 {
     requireLogin();
     if (!hasPermission($permKey)) {
+        writeAuditEvent([
+            'actor_id' => isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
+            'actor_username' => $_SESSION['username'] ?? null,
+            'actor_role' => $_SESSION['role'] ?? null,
+            'action' => 'permission_denied',
+            'target_type' => 'permission',
+            'target_id' => $permKey,
+            'result' => 'denied',
+            'source' => 'panel',
+            'details' => [
+                'path' => mb_substr((string) ($_SERVER['REQUEST_URI'] ?? ''), 0, 500),
+                'method' => (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
+            ],
+        ]);
         http_response_code(403);
         die(__('forbidden_permission'));
     }

@@ -146,7 +146,7 @@ function logoutUser(): void
 /**
  * ثبت یک رکورد در activity_log
  */
-function logActivity(?int $actorId, ?string $actorUsername, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null): void
+function logActivity(?int $actorId, ?string $actorUsername, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null, ?array $before = null, ?array $after = null): void
 {
     try {
         $stmt = getPanelDB()->prepare(
@@ -169,8 +169,9 @@ function logActivity(?int $actorId, ?string $actorUsername, string $action, ?str
         'actor_id' => $actorId, 'actor_username' => $actorUsername,
         'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
         'target_type' => $targetType, 'target_id' => $targetId,
-        'result' => in_array($action, ['login_failed', 'login_locked', 'access_denied'], true) ? 'failure' : 'success',
+        'result' => in_array($action, ['login_failed', 'login_locked'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
         'source' => 'panel', 'details' => ['legacy_details' => $details],
+        'before' => $before, 'after' => $after,
     ]);
 }
 

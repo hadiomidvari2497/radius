@@ -14,7 +14,7 @@ function auditSanitizeValue($value, int $depth = 0)
         $clean = [];
         foreach ($value as $key => $item) {
             $name = strtolower((string) $key);
-            if (preg_match('/password|passwd|token|secret|credential|community|string|private.?key|authorization|cookie|api.?key/i', $name)) {
+            if (preg_match('/password|passwd|token|secret|credential|community|connection.?string|private.?key|authorization|cookie|api.?key|bot.?token|snmp.?community/i', $name)) {
                 $clean[$key] = '[REDACTED]';
             } else {
                 $clean[$key] = auditSanitizeValue($item, $depth + 1);
@@ -41,7 +41,6 @@ function auditSanitizeValue($value, int $depth = 0)
  */
 function writeAuditEvent(array $event): void
 {
-    $pdo = getPanelDB();
     $actorId = isset($event['actor_id']) ? (int) $event['actor_id'] : null;
     $username = isset($event['actor_username']) ? mb_substr((string) $event['actor_username'], 0, 50) : null;
     $role = isset($event['actor_role']) ? mb_substr((string) $event['actor_role'], 0, 30) : null;
@@ -59,6 +58,7 @@ function writeAuditEvent(array $event): void
     $createdAt = date('Y-m-d H:i:s');
 
     try {
+        $pdo = getPanelDB();
         $pdo->beginTransaction();
         $state = $pdo->query('SELECT last_hash FROM audit_chain_state WHERE id = 1 FOR UPDATE')->fetchColumn();
         if (!is_string($state) || strlen($state) !== 64) {
@@ -97,4 +97,109 @@ function writeAuditEvent(array $event): void
         }
         error_log('Audit event write failed: ' . $e->getMessage());
     }
+}
+
+
+/**
+ * Recompute the complete hash chain without modifying data.
+ *
+ * @return array{valid: bool, checked: int, first_bad_id: int|null, reason: string|null, stored_head: string|null, computed_head: string, triggers_installed: bool}
+ */
+function verifyAuditChain(?PDO $pdo = null, int $batchSize = 1000): array
+{
+    $pdo = $pdo ?? getPanelDB();
+    $batchSize = max(100, min(5000, $batchSize));
+    $previousHash = str_repeat('0', 64);
+    $lastId = 0;
+    $checked = 0;
+    $firstBadId = null;
+    $reason = null;
+
+    while (true) {
+        $stmt = $pdo->prepare(
+            'SELECT id, actor_id, actor_username, actor_role, action, target_type, target_id,
+                    result, source, details, before_data, after_data, ip_address, user_agent,
+                    request_id, created_at, previous_hash, event_hash
+             FROM audit_events WHERE id > :last_id ORDER BY id ASC LIMIT :batch_size'
+        );
+        $stmt->bindValue(':last_id', $lastId, PDO::PARAM_INT);
+        $stmt->bindValue(':batch_size', $batchSize, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) {
+            break;
+        }
+
+        foreach ($rows as $row) {
+            $lastId = (int) $row['id'];
+            $checked++;
+            if (!hash_equals($previousHash, (string) $row['previous_hash'])) {
+                $firstBadId = $lastId;
+                $reason = 'previous_hash_mismatch';
+                break 2;
+            }
+
+            $payload = [
+                'actor_id' => $row['actor_id'] === null ? null : (int) $row['actor_id'],
+                'actor_username' => $row['actor_username'] === null ? null : (string) $row['actor_username'],
+                'actor_role' => $row['actor_role'] === null ? null : (string) $row['actor_role'],
+                'action' => (string) $row['action'],
+                'target_type' => $row['target_type'] === null ? null : (string) $row['target_type'],
+                'target_id' => $row['target_id'] === null ? null : (string) $row['target_id'],
+                'result' => (string) $row['result'],
+                'source' => (string) $row['source'],
+                'details' => $row['details'] === null ? null : (string) $row['details'],
+                'before_data' => $row['before_data'] === null ? null : (string) $row['before_data'],
+                'after_data' => $row['after_data'] === null ? null : (string) $row['after_data'],
+                'ip_address' => $row['ip_address'] === null ? null : (string) $row['ip_address'],
+                'user_agent' => $row['user_agent'] === null ? null : (string) $row['user_agent'],
+                'request_id' => $row['request_id'] === null ? null : (string) $row['request_id'],
+                'created_at' => (string) $row['created_at'],
+            ];
+            $canonical = json_encode(
+                $payload,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+            );
+            if (!is_string($canonical)) {
+                $firstBadId = $lastId;
+                $reason = 'canonical_payload_encoding_failed';
+                break 2;
+            }
+            $computedHash = hash('sha256', $previousHash . "\n" . $canonical);
+            if (!hash_equals($computedHash, (string) $row['event_hash'])) {
+                $firstBadId = $lastId;
+                $reason = 'event_hash_mismatch';
+                break 2;
+            }
+            $previousHash = $computedHash;
+        }
+    }
+
+    $storedHead = $pdo->query('SELECT last_hash FROM audit_chain_state WHERE id = 1')->fetchColumn();
+    if ($reason === null && (!is_string($storedHead) || !hash_equals($previousHash, $storedHead))) {
+        $reason = 'chain_head_mismatch';
+    }
+
+    $triggerStmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM information_schema.TRIGGERS
+         WHERE TRIGGER_SCHEMA = DATABASE()
+           AND EVENT_OBJECT_TABLE = 'audit_events'
+           AND TRIGGER_NAME IN ('audit_events_no_update', 'audit_events_no_delete')"
+    );
+    $triggerStmt->execute();
+    $triggersInstalled = (int) $triggerStmt->fetchColumn() === 2;
+
+    if ($reason === null && !$triggersInstalled) {
+        $reason = 'append_only_triggers_missing';
+    }
+
+    return [
+        'valid' => $reason === null,
+        'checked' => $checked,
+        'first_bad_id' => $firstBadId,
+        'reason' => $reason,
+        'stored_head' => is_string($storedHead) ? $storedHead : null,
+        'computed_head' => $previousHash,
+        'triggers_installed' => $triggersInstalled,
+    ];
 }

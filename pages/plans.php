@@ -54,7 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'owner_id' => $_SESSION['user_id'], 'name' => $name, 'desc' => $description, 'days' => $durationDays,
                 'ul' => $uploadLimit, 'dl' => $downloadLimit, 'tl' => $totalLimit, 'su' => $simultaneous,
             ]);
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', (int) $panelDb->lastInsertId(), $name);
+            $newPlanId = (int) $panelDb->lastInsertId();
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', $newPlanId, $name, null, [
+                'name' => $name, 'description' => $description, 'duration_days' => $durationDays,
+                'upload_limit_mb' => $uploadLimit, 'download_limit_mb' => $downloadLimit,
+                'total_limit_mb' => $totalLimit, 'simultaneous_use' => $simultaneous, 'is_active' => 1,
+            ]);
             redirectWithMessage(APP_BASE_URL . '/pages/plans.php', __('plan_created'), 'success');
         } else {
             $planId = (int) ($_POST['plan_id'] ?? 0);
@@ -73,7 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'name' => $name, 'desc' => $description, 'days' => $durationDays,
                 'ul' => $uploadLimit, 'dl' => $downloadLimit, 'tl' => $totalLimit, 'su' => $simultaneous, 'id' => $planId,
             ]);
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_updated', 'plan', $planId, $name);
+            $afterStmt = $panelDb->prepare('SELECT name, description, duration_days, upload_limit_mb, download_limit_mb, total_limit_mb, simultaneous_use, is_active FROM plans WHERE id = :id');
+            $afterStmt->execute(['id' => $planId]);
+            $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $before = array_intersect_key($plan, array_flip(['name', 'description', 'duration_days', 'upload_limit_mb', 'download_limit_mb', 'total_limit_mb', 'simultaneous_use', 'is_active']));
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_updated', 'plan', $planId, $name, $before, $after);
             redirectWithMessage(APP_BASE_URL . '/pages/plans.php', __('plan_updated'), 'success');
         }
     }
@@ -85,6 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $plan = $check->fetch();
         if ($plan && (isAdmin() || (int) $plan['owner_id'] === (int) $_SESSION['user_id'])) {
             $panelDb->prepare('UPDATE plans SET is_active = NOT is_active WHERE id = :id')->execute(['id' => $planId]);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_status_changed', 'plan', $planId, null,
+                ['is_active' => (int) $plan['is_active']], ['is_active' => (int) !$plan['is_active']]);
         }
         redirectWithMessage(APP_BASE_URL . '/pages/plans.php', __('plan_toggled'), 'success');
     }
@@ -95,8 +106,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $check->execute(['id' => $planId]);
         $plan = $check->fetch();
         if ($plan && (isAdmin() || (int) $plan['owner_id'] === (int) $_SESSION['user_id'])) {
+            $before = array_intersect_key($plan, array_flip(['name', 'description', 'duration_days', 'upload_limit_mb', 'download_limit_mb', 'total_limit_mb', 'simultaneous_use', 'is_active']));
             $panelDb->prepare('DELETE FROM plans WHERE id = :id')->execute(['id' => $planId]);
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_deleted', 'plan', $planId, null);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_deleted', 'plan', $planId, null, $before, null);
             redirectWithMessage(APP_BASE_URL . '/pages/plans.php', __('plan_deleted'), 'success');
         }
         redirectWithMessage(APP_BASE_URL . '/pages/plans.php', __('forbidden'), 'error');

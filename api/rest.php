@@ -264,7 +264,11 @@ if ($action === 'create_account') {
     syncAccountToRadius($username, $password);
     if ($planId && $plan) setSimultaneousUse($username, (int) $plan['simultaneous_use']);
 
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_created', 'account', $accountId, $username);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_created', 'account', $accountId, $username, null, [
+        'username' => $username, 'full_name' => $fullName, 'mobile' => $mobile,
+        'group_id' => $groupId, 'plan_id' => $planId, 'status' => 'active',
+        'plan_expires_at' => $planExpiresAt,
+    ]);
     apiSuccess(['account_id' => $accountId, 'username' => $username, 'plan_expires_at' => $planExpiresAt]);
 }
 
@@ -307,7 +311,11 @@ if ($action === 'update_account') {
         setAccountRadiusEnabled($acc['username'], $newStatus === 'active');
     }
 
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_updated', 'account', $acc['id'], 'API update');
+    $afterStmt = $panelDb->prepare('SELECT username, full_name, mobile, group_id, plan_id, status, plan_expires_at, note FROM accounts WHERE id = :id');
+    $afterStmt->execute(['id' => $acc['id']]);
+    $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $before = array_intersect_key($acc, array_flip(['username', 'full_name', 'mobile', 'group_id', 'plan_id', 'status', 'plan_expires_at', 'note']));
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_updated', 'account', $acc['id'], 'API update', $before, $after);
     apiSuccess(['account_id' => $acc['id'], 'username' => $acc['username']]);
 }
 
@@ -324,7 +332,8 @@ if ($action === 'toggle_account') {
     $newStatus = $acc['status'] === 'disabled' ? 'active' : 'disabled';
     $panelDb->prepare('UPDATE accounts SET status = :st WHERE id = :id')->execute(['st' => $newStatus, 'id' => $acc['id']]);
     setAccountRadiusEnabled($acc['username'], $newStatus === 'active');
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_toggled', 'account', $acc['id'], $newStatus);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_toggled', 'account', $acc['id'], $newStatus,
+        ['status' => $acc['status']], ['status' => $newStatus]);
     apiSuccess(['username' => $acc['username'], 'status' => $newStatus]);
 }
 
@@ -340,9 +349,10 @@ if ($action === 'delete_account') {
     );
     if (!$acc) apiError('Account not found or access denied.', 404);
 
+    $before = array_intersect_key($acc, array_flip(['username', 'full_name', 'mobile', 'group_id', 'plan_id', 'status', 'plan_expires_at', 'note']));
     removeAccountFromRadius($acc['username']);
     $panelDb->prepare('DELETE FROM accounts WHERE id = :id')->execute(['id' => $acc['id']]);
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_deleted', 'account', $acc['id'], $acc['username']);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_deleted', 'account', $acc['id'], $acc['username'], $before, null);
     apiSuccess(['username' => $acc['username'], 'deleted' => true]);
 }
 
@@ -390,7 +400,11 @@ if ($action === 'renew_account') {
     setAccountExpiration($acc['username'], $expiresAt);
     setAccountRadiusEnabled($acc['username'], true);
 
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_renewed', 'account', $acc['id'], "Plan: {$plan['name']}");
+    $afterStmt = $panelDb->prepare('SELECT username, plan_id, status, plan_expires_at, used_upload_mb, used_download_mb FROM accounts WHERE id = :id');
+    $afterStmt->execute(['id' => $acc['id']]);
+    $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $before = array_intersect_key($acc, array_flip(['username', 'plan_id', 'status', 'plan_expires_at', 'used_upload_mb', 'used_download_mb']));
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'account_renewed', 'account', $acc['id'], "Plan: {$plan['name']}", $before, $after);
     apiSuccess(['username' => $acc['username'], 'plan' => $plan['name'], 'expires_at' => $expiresAt]);
 }
 
@@ -461,7 +475,11 @@ if ($action === 'create_plan') {
         'ul' => $uploadLimit, 'dl' => $downloadLimit, 'tl' => $totalLimit, 'su' => $simultaneous,
     ]);
     $planId = (int) $panelDb->lastInsertId();
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', $planId, $name);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', $planId, $name, null, [
+        'name' => $name, 'description' => $description, 'duration_days' => $durationDays,
+        'upload_limit_mb' => $uploadLimit, 'download_limit_mb' => $downloadLimit,
+        'total_limit_mb' => $totalLimit, 'simultaneous_use' => $simultaneous, 'is_active' => 1,
+    ]);
     apiSuccess(['plan_id' => $planId, 'name' => $name]);
 }
 
@@ -505,7 +523,11 @@ if ($action === 'update_plan') {
     if ($updates) {
         $panelDb->prepare('UPDATE plans SET ' . implode(', ', $updates) . ' WHERE id = :id')->execute($params);
     }
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_updated', 'plan', $planId, $plan['name']);
+    $afterStmt = $panelDb->prepare('SELECT name, description, duration_days, simultaneous_use, upload_limit_mb, download_limit_mb, total_limit_mb, is_active FROM plans WHERE id = :id');
+    $afterStmt->execute(['id' => $planId]);
+    $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $before = array_intersect_key($plan, array_flip(['name', 'description', 'duration_days', 'simultaneous_use', 'upload_limit_mb', 'download_limit_mb', 'total_limit_mb', 'is_active']));
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_updated', 'plan', $planId, $plan['name'], $before, $after);
     apiSuccess(['plan_id' => $planId]);
 }
 
@@ -522,8 +544,9 @@ if ($action === 'delete_plan') {
         apiError('You cannot delete this plan.', 403);
     }
 
+    $before = array_intersect_key($plan, array_flip(['name', 'description', 'duration_days', 'simultaneous_use', 'upload_limit_mb', 'download_limit_mb', 'total_limit_mb', 'is_active']));
     $panelDb->prepare('DELETE FROM plans WHERE id = :id')->execute(['id' => $planId]);
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_deleted', 'plan', $planId, $plan['name']);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_deleted', 'plan', $planId, $plan['name'], $before, null);
     apiSuccess(['deleted' => true]);
 }
 

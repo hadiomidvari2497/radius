@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/audit_log.php';
  * ثبت رویداد در activity_log (نسخه‌ی API). منطق مشابه auth.php::logActivity
  * اما مستقل تعریف شده تا include شدن auth.php (که requireLogin دارد) لازم نباشد.
  */
-function apiLogActivity(?int $actorId, ?string $actorUsername, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null): void
+function apiLogActivity(?int $actorId, ?string $actorUsername, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null, ?array $before = null, ?array $after = null): void
 {
     try {
         $pdo = getPanelDB();
@@ -40,8 +40,9 @@ function apiLogActivity(?int $actorId, ?string $actorUsername, string $action, ?
         'actor_id' => $actorId, 'actor_username' => $actorUsername,
         'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
         'target_type' => $targetType, 'target_id' => $targetId,
-        'result' => in_array($action, ['login_failed', 'access_denied'], true) ? 'failure' : 'success',
+        'result' => in_array($action, ['login_failed', 'login_locked'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
         'source' => 'api', 'details' => ['legacy_details' => $details],
+        'before' => $before, 'after' => $after,
     ]);
 }
 
@@ -71,16 +72,18 @@ function apiAccessLog(
             'ua'  => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255),
             'ms'  => $responseMs,
         ]);
-        writeAuditEvent([
-            'actor_id' => $userId, 'actor_username' => $username,
-            'actor_role' => $_SESSION['role'] ?? null, 'action' => 'api.' . $action,
-            'result' => $success ? 'success' : ($httpCode === 403 ? 'denied' : 'failure'),
-            'source' => 'api',
-            'details' => ['method' => $method, 'http_code' => $httpCode, 'response_time_ms' => $responseMs, 'api_token_id' => $tokenId],
-        ]);
     } catch (Throwable $e) {
-        error_log('apiAccessLog failed: ' . $e->getMessage());
+        error_log('apiAccessLog legacy insert failed: ' . $e->getMessage());
     }
+
+    // Keep the tamper-evident audit path independent from the legacy access-log insert.
+    writeAuditEvent([
+        'actor_id' => $userId, 'actor_username' => $username,
+        'actor_role' => $_SESSION['role'] ?? null, 'action' => 'api.' . $action,
+        'result' => $success ? 'success' : ($httpCode === 403 ? 'denied' : 'failure'),
+        'source' => 'api',
+        'details' => ['method' => $method, 'http_code' => $httpCode, 'response_time_ms' => $responseMs, 'api_token_id' => $tokenId],
+    ]);
 }
 
 /**

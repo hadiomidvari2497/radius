@@ -103,7 +103,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // اعمال تاریخ انقضا در radcheck (attribute Expiration)
                 setAccountExpiration($username, $planExpiresAt);
 
-                logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_created', 'account', $accountId, __('create_account_log'));
+                logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_created', 'account', $accountId, __('create_account_log'), null, [
+                    'username' => $username, 'full_name' => $fullName, 'group_id' => $groupId,
+                    'plan_id' => $planId, 'status' => 'active', 'plan_expires_at' => $planExpiresAt,
+                ]);
 
                 redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_created'), 'success');
             } catch (Throwable $e) {
@@ -214,7 +217,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_updated', 'account', $accountId, __('log_edit_account', ['username' => $account['username']]));
+            $afterStmt = $panelDb->prepare('SELECT username, full_name, group_id, plan_id, status, plan_expires_at FROM accounts WHERE id = :id');
+            $afterStmt->execute(['id' => $accountId]);
+            $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $before = array_intersect_key($account, array_flip(['username', 'full_name', 'group_id', 'plan_id', 'status', 'plan_expires_at']));
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_updated', 'account', $accountId, __('log_edit_account', ['username' => $account['username']]), $before, $after);
             redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_updated'), 'success');
         } catch (Throwable $e) {
             if ($panelDb->inTransaction()) $panelDb->rollBack();
@@ -240,7 +247,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         setAccountRadiusEnabled($account['username'], $newStatus === 'active');
 
-        logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_status_changed', 'account', $accountId, __('status_changed_to'));
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_status_changed', 'account', $accountId, __('status_changed_to'),
+            ['status' => $account['status']], ['status' => $newStatus]);
         redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_status_changed'), 'success');
     }
 
@@ -258,7 +266,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $panelDb->prepare('DELETE FROM accounts WHERE id = :id')->execute(['id' => $accountId]);
         removeAccountFromRadius($account['username']);
 
-        logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_deleted', 'account', $accountId, __('log_delete_account', ['username' => $account['username']]));
+        $before = array_intersect_key($account, array_flip(['username', 'full_name', 'group_id', 'plan_id', 'status', 'plan_expires_at']));
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_deleted', 'account', $accountId, __('log_delete_account', ['username' => $account['username']]), $before, null);
         redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_deleted'), 'success');
     }
 

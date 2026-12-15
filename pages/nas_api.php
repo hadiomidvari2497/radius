@@ -24,10 +24,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($host===''||$port<1||$port>65535||$username==='') redirectWithMessage($returnUrl,'آدرس، پورت معتبر و نام کاربری API الزامی است.','error');
   if($enabled && !$password && empty($nas['api_password_enc'])) redirectWithMessage($returnUrl,'برای فعال‌سازی API باید رمز عبور را وارد کنید.','error');
   try{
+   $before = [
+    'api_host' => $nas['api_host'], 'api_port' => (int) $nas['api_port'],
+    'api_username' => $nas['api_username'], 'api_enabled' => (int) $nas['api_enabled'],
+    'api_sync_enabled' => (int) $nas['api_sync_enabled'],
+   ];
    $encrypted=$password!==''?encryptMikrotikPassword($password):$nas['api_password_enc'];
    $up=$panelDb->prepare('UPDATE nas_devices SET api_host=:host,api_port=:port,api_username=:username,api_password_enc=:password,api_enabled=:enabled,api_sync_enabled=:sync,api_last_error=NULL WHERE id=:id');
    $up->execute(['host'=>$host,'port'=>$port,'username'=>$username,'password'=>$encrypted,'enabled'=>$enabled,'sync'=>$enabled?$sync:0,'id'=>$nasId]);
-   logActivity($_SESSION['user_id'],$_SESSION['username'],'mikrotik_api_settings_updated','nas',$nasId,'MikroTik API settings updated');
+   $after = [
+    'api_host' => $host, 'api_port' => $port, 'api_username' => $username,
+    'api_enabled' => $enabled, 'api_sync_enabled' => ($enabled ? $sync : 0),
+    'api_password_changed' => ($password !== ''),
+   ];
+   logActivity($_SESSION['user_id'],$_SESSION['username'],'mikrotik_api_settings_updated','nas',$nasId,'MikroTik API settings updated',$before,$after);
    redirectWithMessage($returnUrl,'تنظیمات API میکروتیک ذخیره شد.','success');
   }catch(Throwable $e){error_log('MikroTik settings save failed: '.$e->getMessage());redirectWithMessage($returnUrl,'ذخیره تنظیمات ناموفق بود: '.$e->getMessage(),'error');}
  }
