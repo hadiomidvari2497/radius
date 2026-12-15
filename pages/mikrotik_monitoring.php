@@ -73,5 +73,4 @@ document.querySelectorAll('.mtk-range button').forEach(b=>b.addEventListener('cl
 load();setInterval(load,30000);
 })();
 </script>
-<?php endif; ?>
 <?php require_once __DIR__.'/../includes/layout_footer.php'; ?>
