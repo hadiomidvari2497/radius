@@ -145,24 +145,116 @@ function logoutUser(): void
 /**
  * ثبت یک رکورد در activity_log
  */
-function logActivity(?int $actorId, ?string $actorUsername, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null): void
-{
+function logActivity(
+    ?int $actorId,
+    ?string $actorUsername,
+    string $action,
+    ?string $targetType = null,
+    ?int $targetId = null,
+    ?string $details = null,
+    array $metadata = [],
+    ?string $severity = null,
+    ?string $outcome = null
+): void {
     try {
+        static $requestId = null;
+        if ($requestId === null) {
+            $requestId = bin2hex(random_bytes(16));
+        }
+
+        $sensitiveKey = static function (string $key): bool {
+            return (bool) preg_match('/password|passwd|token|secret|authorization|cookie|credential|community|private.?key|api.?key/i', $key);
+        };
+        $sanitize = static function ($value, int $depth = 0) use (&$sanitize, $sensitiveKey) {
+            if ($depth > 5) {
+                return '[depth-limited]';
+            }
+            if (!is_array($value)) {
+                if (is_string($value)) {
+                    return mb_substr($value, 0, 1000);
+                }
+                if (is_scalar($value) || $value === null) {
+                    return $value;
+                }
+                return gettype($value);
+            }
+            $clean = [];
+            foreach ($value as $key => $item) {
+                $name = (string) $key;
+                $clean[$name] = $sensitiveKey($name) ? '[redacted]' : $sanitize($item, $depth + 1);
+            }
+            return $clean;
+        };
+
+        $metadataJson = $metadata !== []
+            ? json_encode($sanitize($metadata), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            : null;
+        $requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+        $requestUri = is_string($requestUri) ? mb_substr($requestUri, 0, 255) : null;
+        $method = mb_substr((string) ($_SERVER['REQUEST_METHOD'] ?? 'CLI'), 0, 10);
+        $userAgent = mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+        $ip = mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+        $role = mb_substr((string) ($_SESSION['role'] ?? 'system'), 0, 30);
+
+        if ($outcome === null) {
+            $outcome = in_array($action, ['login_failed', 'login_locked', 'login_denied', 'permission_denied'], true)
+                ? 'failure' : 'success';
+        }
+        if ($severity === null) {
+            $severity = $outcome === 'failure' ? 'warning' : 'info';
+        }
+        if (!in_array($outcome, ['success', 'failure'], true)) {
+            $outcome = 'success';
+        }
+        if (!in_array($severity, ['info', 'warning', 'critical'], true)) {
+            $severity = 'info';
+        }
+
         $stmt = getPanelDB()->prepare(
-            'INSERT INTO activity_log (actor_id, actor_username, action, target_type, target_id, details, ip_address)
-             VALUES (:actor_id, :actor_username, :action, :target_type, :target_id, :details, :ip)'
+            'INSERT INTO activity_log
+                (actor_id, actor_username, actor_role, action, target_type, target_id, details,
+                 metadata_json, ip_address, request_method, request_uri, user_agent, severity, outcome, request_id)
+             VALUES
+                (:actor_id, :actor_username, :actor_role, :action, :target_type, :target_id, :details,
+                 :metadata_json, :ip, :request_method, :request_uri, :user_agent, :severity, :outcome, :request_id)'
         );
         $stmt->execute([
-            'actor_id'       => $actorId,
+            'actor_id' => $actorId,
             'actor_username' => $actorUsername,
-            'action'         => $action,
-            'target_type'    => $targetType,
-            'target_id'      => $targetId,
-            'details'        => $details,
-            'ip'             => $_SERVER['REMOTE_ADDR'] ?? null,
+            'actor_role' => $role,
+            'action' => $action,
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'details' => $details !== null ? mb_substr($details, 0, 4000) : null,
+            'metadata_json' => $metadataJson,
+            'ip' => $ip !== '' ? $ip : null,
+            'request_method' => $method,
+            'request_uri' => $requestUri,
+            'user_agent' => $userAgent !== '' ? $userAgent : null,
+            'severity' => $severity,
+            'outcome' => $outcome,
+            'request_id' => $requestId,
         ]);
     } catch (PDOException $e) {
-        error_log('Activity log insert failed: ' . $e->getMessage());
+        // Keep legacy logging operational if the enrichment migration has not run yet.
+        try {
+            $stmt = getPanelDB()->prepare(
+                'INSERT INTO activity_log (actor_id, actor_username, action, target_type, target_id, details, ip_address)
+                 VALUES (:actor_id, :actor_username, :action, :target_type, :target_id, :details, :ip)'
+            );
+            $stmt->execute([
+                'actor_id' => $actorId,
+                'actor_username' => $actorUsername,
+                'action' => $action,
+                'target_type' => $targetType,
+                'target_id' => $targetId,
+                'details' => $details,
+                'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
+            ]);
+        } catch (PDOException $fallbackError) {
+            error_log('Activity log insert failed: ' . $fallbackError->getMessage());
+        }
+        error_log('Enhanced activity log insert failed: ' . $e->getMessage());
     }
 }
 
