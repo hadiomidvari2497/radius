@@ -8,6 +8,17 @@ $checks = [
         'role refreshed from database' => "$"."_SESSION['role'] = $"."user['role_name'];",
         'CSRF token rotated after login' => "$"."_SESSION['csrf_token'] = bin2hex(random_bytes(32));",
         'session cookie expired on logout' => "'expires' => time() - 42000",
+        'persistent limiter loaded' => "require_once __DIR__ . '/login_rate_limiter.php';",
+        'persistent limiter checked before credentials' => 'loginRateLimitIsBlocked($ip, $username)',
+        'session-only throttling removed' => "!isset($"."_SESSION['login_attempts'])",
+    ],
+    'includes/login_rate_limiter.php' => [
+        'per-identity and per-IP limits' => "LOGIN_RATE_LIMIT_IDENTITY_MAX = 5",
+        'IP-wide limit' => "LOGIN_RATE_LIMIT_IP_MAX = 20",
+        'privacy-preserving identity hash' => 'hash(\'sha256\', "identity_ip',
+        'persistent lockout timestamp' => 'DATE_ADD(NOW(), INTERVAL 15 MINUTE)',
+        'bounded storage cleanup' => 'INTERVAL 2 DAY',
+        'failed attempts are transactionally locked' => 'FOR UPDATE',
     ],
     'api/rest.php' => [
         'inactive API owners rejected' => 'AND pu.is_active = 1',
