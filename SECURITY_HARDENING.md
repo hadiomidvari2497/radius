@@ -11,6 +11,7 @@ This release hardens authentication boundaries without changing the RADIUS authe
 - Logout destroys the server-side session and expires the browser's session cookie.
 - API tokens belonging to disabled panel users are rejected; token last-used timestamps are updated only after the owner is confirmed active.
 - Panel, login, and REST API responses receive baseline anti-framing, MIME-sniffing, referrer, permissions, and no-store headers.
+- Full-system backup export/import is restricted server-side to Super Admin because the archive contains NAS shared secrets and cleartext subscriber passwords; ordinary `backup.export`/`backup.import` permissions do not grant full-system access.
 
 ## Compatibility and operational safety
 - No SQL migration or data rewrite is required.
