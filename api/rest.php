@@ -13,6 +13,7 @@
  */
 
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/security_headers.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/radius_sync.php';
@@ -105,12 +106,12 @@ $tok->execute(['h' => $tokenHash]);
 $tokRow = $tok->fetch();
 if (!$tokRow) apiError('Invalid or inactive token.', 403);
 
-$panelDb->prepare('UPDATE api_tokens SET last_used_at = NOW() WHERE id = :id')->execute(['id' => $tokRow['id']]);
-
-$pu = $panelDb->prepare('SELECT pu.*, r.name AS role_name FROM panel_users pu JOIN roles r ON r.id=pu.role_id WHERE pu.id=:id');
+$pu = $panelDb->prepare('SELECT pu.*, r.name AS role_name FROM panel_users pu JOIN roles r ON r.id=pu.role_id WHERE pu.id=:id AND pu.is_active = 1');
 $pu->execute(['id' => $tokRow['panel_user_id']]);
 $apiUser = $pu->fetch();
-if (!$apiUser) apiError('API user not found.', 403);
+if (!$apiUser) apiError('API user not found or inactive.', 403);
+
+$panelDb->prepare('UPDATE api_tokens SET last_used_at = NOW() WHERE id = :id')->execute(['id' => $tokRow['id']]);
 
 $_SESSION['user_id']   = $apiUser['id'];
 $_SESSION['username']  = $apiUser['username'];
