@@ -76,9 +76,9 @@ function writeAuditEvent(array $event): void
         $stmt = $pdo->prepare(
             'INSERT INTO audit_events
              (actor_id, actor_username, actor_role, action, target_type, target_id, result, source, details,
-              before_data, after_data, ip_address, user_agent, request_id, previous_hash, event_hash)
+              before_data, after_data, ip_address, user_agent, request_id, created_at, previous_hash, event_hash)
              VALUES (:actor_id,:username,:role,:action,:target_type,:target_id,:result,:source,:details,
-              :before_data,:after_data,:ip,:ua,:request_id,:previous_hash,:event_hash)'
+              :before_data,:after_data,:ip,:ua,:request_id,:created_at,:previous_hash,:event_hash)'
         );
         $stmt->execute([
             'actor_id' => $actorId, 'username' => $username, 'role' => $role,
