@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/audit_log.php';
 
 /**
  * ثبت رویداد در activity_log (نسخه‌ی API). منطق مشابه auth.php::logActivity
@@ -35,6 +36,13 @@ function apiLogActivity(?int $actorId, ?string $actorUsername, string $action, ?
     } catch (Throwable $e) {
         error_log('apiLogActivity failed: ' . $e->getMessage());
     }
+    writeAuditEvent([
+        'actor_id' => $actorId, 'actor_username' => $actorUsername,
+        'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
+        'target_type' => $targetType, 'target_id' => $targetId,
+        'result' => in_array($action, ['login_failed', 'access_denied'], true) ? 'failure' : 'success',
+        'source' => 'api', 'details' => ['legacy_details' => $details],
+    ]);
 }
 
 /**
@@ -62,6 +70,13 @@ function apiAccessLog(
             'ip'  => $_SERVER['REMOTE_ADDR'] ?? null,
             'ua'  => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255),
             'ms'  => $responseMs,
+        ]);
+        writeAuditEvent([
+            'actor_id' => $userId, 'actor_username' => $username,
+            'actor_role' => $_SESSION['role'] ?? null, 'action' => 'api.' . $action,
+            'result' => $success ? 'success' : ($httpCode === 403 ? 'denied' : 'failure'),
+            'source' => 'api',
+            'details' => ['method' => $method, 'http_code' => $httpCode, 'response_time_ms' => $responseMs, 'api_token_id' => $tokenId],
         ]);
     } catch (Throwable $e) {
         error_log('apiAccessLog failed: ' . $e->getMessage());
