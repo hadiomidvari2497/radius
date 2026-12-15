@@ -159,8 +159,8 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             </a>
             <?php endif; ?>
             <?php if (hasPermission('activity_log.view')): ?>
-            <a href="<?php echo APP_BASE_URL; ?>/pages/activity_log.php" class="nav-link <?php echo $currentPage === 'activity_log.php' ? 'active' : ''; ?>">
-                <span class="icon"><?php echo icon('history'); ?></span> <?php echo __('nav.activity_log'); ?>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/audit_log.php" class="nav-link <?php echo in_array($currentPage, ['audit_log.php', 'activity_log.php'], true) ? 'active' : ''; ?>">
+                <span class="icon"><?php echo icon('shield-check'); ?></span> Audit Log
             </a>
             <?php endif; ?>
             <?php if (hasPermission('admins.manage')): ?>
