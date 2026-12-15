@@ -3,8 +3,11 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
 if (isLoggedIn()) {
-    header('Location: ' . APP_BASE_URL . '/index.php');
-    exit;
+    if (currentUser() !== null) {
+        header('Location: ' . APP_BASE_URL . '/index.php');
+        exit;
+    }
+    logoutUser();
 }
 
 // تغییر زبان از طریق query string (سوییچر زبان صفحه لاگین)

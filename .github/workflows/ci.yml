@@ -209,6 +209,8 @@ jobs:
           fi
       - name: Run RADIUS simultaneous-use regression checks
         run: php tests/radius_simultaneous_use_test.php
+      - name: Run security hardening regression checks
+        run: php tests/security_hardening_test.php
 
   build:
     name: Build & Artifact

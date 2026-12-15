@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/audit_log.php';
+require_once __DIR__ . '/security_headers.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
@@ -24,6 +25,19 @@ function requireLogin(): void
         header('Location: ' . APP_BASE_URL . '/login.php');
         exit;
     }
+
+    // Revalidate the session against the active database account on every protected request.
+    $user = currentUser();
+    if ($user === null) {
+        logoutUser();
+        header('Location: ' . APP_BASE_URL . '/login.php');
+        exit;
+    }
+
+    // Do not trust role/name values cached in the session after an administrator changes them.
+    $_SESSION['role'] = $user['role_name'];
+    $_SESSION['username'] = $user['username'];
+    $_SESSION['full_name'] = $user['full_name'];
 }
 
 /**
@@ -65,7 +79,8 @@ function currentUser(): ?array
  */
 function isAdmin(): bool
 {
-    return isLoggedIn() && $_SESSION['role'] === 'admin';
+    $user = currentUser();
+    return $user !== null && ($user['role_name'] ?? '') === 'admin';
 }
 
 /**
@@ -73,7 +88,8 @@ function isAdmin(): bool
  */
 function isReseller(): bool
 {
-    return isLoggedIn() && $_SESSION['role'] === 'reseller';
+    $user = currentUser();
+    return $user !== null && ($user['role_name'] ?? '') === 'reseller';
 }
 
 /**
@@ -118,6 +134,9 @@ function attemptLogin(string $username, string $password): bool
     $_SESSION['role']     = $user['role_name'];
     $_SESSION['full_name'] = $user['full_name'];
 
+    // Rotate the pre-authentication CSRF token along with the session identifier.
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
     $update = getPanelDB()->prepare(
         'UPDATE panel_users SET last_login_at = NOW(), last_login_ip = :ip WHERE id = :id'
     );
@@ -140,6 +159,18 @@ function logoutUser(): void
         logActivity($_SESSION['user_id'], $_SESSION['username'], 'logout', 'panel_user', $_SESSION['user_id'], null);
     }
     $_SESSION = [];
+
+    // Expire the browser cookie as well as destroying the server-side session.
+    $cookie = session_get_cookie_params();
+    setcookie(session_name(), '', [
+        'expires' => time() - 42000,
+        'path' => $cookie['path'] ?: '/',
+        'domain' => $cookie['domain'],
+        'secure' => $cookie['secure'],
+        'httponly' => $cookie['httponly'],
+        'samesite' => $cookie['samesite'] ?? 'Lax',
+    ]);
+
     session_destroy();
 }
 
