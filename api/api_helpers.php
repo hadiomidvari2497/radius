@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/audit_log.php';
 
 /**
  * ثبت رویداد در activity_log (نسخه‌ی API). منطق مشابه auth.php::logActivity
@@ -35,6 +36,13 @@ function apiLogActivity(?int $actorId, ?string $actorUsername, string $action, ?
     } catch (Throwable $e) {
         error_log('apiLogActivity failed: ' . $e->getMessage());
     }
+    writeAuditEvent([
+        'actor_id' => $actorId, 'actor_username' => $actorUsername,
+        'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
+        'target_type' => $targetType, 'target_id' => $targetId,
+        'result' => in_array($action, ['login_failed', 'access_denied'], true) ? 'failure' : 'success',
+        'source' => 'api', 'details' => ['legacy_details' => $details],
+    ]);
 }
 
 /**
