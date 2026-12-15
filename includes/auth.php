@@ -7,6 +7,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/security_headers.php';
+require_once __DIR__ . '/login_rate_limiter.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
@@ -99,14 +100,15 @@ function attemptLogin(string $username, string $password): bool
 {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
-    if (empty($_SESSION['login_attempts'][$ip])) {
-        $_SESSION['login_attempts'][$ip] = ['count' => 0, 'first_attempt' => time()];
-    }
-
-    $attempts = &$_SESSION['login_attempts'][$ip];
-
-    if ($attempts['count'] >= 5 && (time() - $attempts['first_attempt']) < 300) {
-        logActivity(null, $username, 'login_locked', 'panel_user', null, __('login_locked'));
+    // The persistent limiter is shared across browser sessions and PHP workers.
+    // If its storage is unavailable, fail closed rather than silently disabling throttling.
+    try {
+        if (loginRateLimitIsBlocked($ip, $username)) {
+            logActivity(null, $username, 'login_locked', 'panel_user', null, __('login_locked'));
+            return false;
+        }
+    } catch (Throwable $e) {
+        error_log('Login rate-limit check failed: ' . $e->getMessage());
         return false;
     }
 
@@ -120,12 +122,20 @@ function attemptLogin(string $username, string $password): bool
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
-        $attempts['count']++;
+        try {
+            loginRateLimitRecordFailure($ip, $username);
+        } catch (Throwable $e) {
+            error_log('Login rate-limit update failed: ' . $e->getMessage());
+        }
         logActivity(null, $username, 'login_failed', 'panel_user', null, __('login_failed'));
         return false;
     }
 
-    unset($_SESSION['login_attempts'][$ip]);
+    try {
+        loginRateLimitClearIdentity($ip, $username);
+    } catch (Throwable $e) {
+        error_log('Login rate-limit cleanup failed: ' . $e->getMessage());
+    }
 
     session_regenerate_id(true);
 
