@@ -475,7 +475,11 @@ if ($action === 'create_plan') {
         'ul' => $uploadLimit, 'dl' => $downloadLimit, 'tl' => $totalLimit, 'su' => $simultaneous,
     ]);
     $planId = (int) $panelDb->lastInsertId();
-    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', $planId, $name);
+    apiLogActivity($_SESSION['user_id'], $_SESSION['username'], 'plan_created', 'plan', $planId, $name, null, [
+        'name' => $name, 'description' => $description, 'duration_days' => $durationDays,
+        'upload_limit_mb' => $uploadLimit, 'download_limit_mb' => $downloadLimit,
+        'total_limit_mb' => $totalLimit, 'simultaneous_use' => $simultaneous, 'is_active' => 1,
+    ]);
     apiSuccess(['plan_id' => $planId, 'name' => $name]);
 }
 
