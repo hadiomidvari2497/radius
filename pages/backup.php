@@ -5,6 +5,9 @@ require_once __DIR__ . '/../includes/radius_sync.php';
 
 $canExport = hasPermission('backup.export');
 $canImport = hasPermission('backup.import');
+// Full backups contain NAS shared secrets and cleartext subscriber passwords.
+$canExportFull = isSuperAdmin();
+$canImportFull = isSuperAdmin();
 
 if (!$canExport && !$canImport) {
     http_response_code(403);
@@ -19,6 +22,11 @@ $panelDb = getPanelDB();
 // =====================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $canExport) {
     $action = $_GET['action'];
+
+    if ($action === 'export_full' && !$canExportFull) {
+        http_response_code(403);
+        die(__('forbidden'));
+    }
 
     if ($action === 'export_accounts') {
         // Export فقط اکانت‌ها (با پلن و گروه)
@@ -162,6 +170,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canImport) {
     }
 
     $action = $_POST['action'] ?? '';
+    if ($action === 'import_full' && !$canImportFull) {
+        http_response_code(403);
+        die(__('forbidden'));
+    }
     $onDuplicate = $_POST['on_duplicate'] ?? 'skip'; // skip | overwrite
 
     if (in_array($action, ['import_accounts', 'import_full'])) {
@@ -380,7 +392,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             </a>
         </div>
 
-        <?php if (isSuperAdmin() || hasPermission('backup.export')): ?>
+        <?php if ($canExportFull): ?>
         <div class="card" style="border: 1px solid var(--border-strong);">
             <h3 style="font-size:0.95rem; margin:0 0 6px;"><?php echo __('full_backup_label'); ?></h3>
             <p class="text-muted" style="font-size:0.85rem; margin:0 0 14px;">
@@ -419,7 +431,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             <label class="form-label"><?php echo __('import_type'); ?></label>
             <select name="action" class="form-control" required>
                 <option value="import_accounts"><?php echo __('accounts_only_from_export'); ?></option>
-                <option value="import_full"><?php echo __('full_backup_from_full'); ?></option>
+                <?php if ($canImportFull): ?><option value="import_full"><?php echo __('full_backup_from_full'); ?></option><?php endif; ?>
             </select>
         </div>
 
