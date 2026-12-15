@@ -20,6 +20,12 @@ $checks = [
     'login.php' => [
         'stale login sessions checked' => 'currentUser() !== null',
     ],
+    'pages/backup.php' => [
+        'full backup export limited to super admins' => "if ($"."action === 'export_full' && !$"."canExportFull)",
+        'full backup import limited to super admins' => "if ($"."action === 'import_full' && !$"."canImportFull)",
+        'full backup export permission derived from super admin role' => '$canExportFull = isSuperAdmin();',
+        'full backup import permission derived from super admin role' => '$canImportFull = isSuperAdmin();',
+    ],
 ];
 
 $failures = [];
