@@ -55,7 +55,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             $newResellerId = (int) $panelDb->lastInsertId();
             $saveResellerPlanAccess($panelDb, $newResellerId, $_POST['admin_plan_ids'] ?? []);
-            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_created', 'panel_user', $newResellerId, $username);
+            $grantsStmt = $panelDb->prepare('SELECT plan_id FROM reseller_plan_access WHERE reseller_id = :id ORDER BY plan_id');
+            $grantsStmt->execute(['id' => $newResellerId]);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_created', 'panel_user', $newResellerId, $username, null, [
+                'username' => $username, 'full_name' => $fullName, 'email' => $email,
+                'user_quota' => $userQuota, 'can_manage_plans' => $canManagePlans,
+                'can_delete_accounts' => $canDelete, 'admin_plan_ids' => $grantsStmt->fetchAll(PDO::FETCH_COLUMN),
+            ]);
             redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_created'), 'success');
         } catch (PDOException $e) {
             redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('username_taken'), 'error');
@@ -71,6 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $canDelete = isset($_POST['can_delete_accounts']) ? 1 : 0;
         $newPassword = $_POST['password'] ?? '';
 
+        $beforeStmt = $panelDb->prepare('SELECT username, full_name, email, user_quota, can_manage_plans, can_delete_accounts, is_active FROM panel_users WHERE id = :id');
+        $beforeStmt->execute(['id' => $resellerId]);
+        $before = $beforeStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $beforeGrantsStmt = $panelDb->prepare('SELECT plan_id FROM reseller_plan_access WHERE reseller_id = :id ORDER BY plan_id');
+        $beforeGrantsStmt->execute(['id' => $resellerId]);
+        $before['admin_plan_ids'] = $beforeGrantsStmt->fetchAll(PDO::FETCH_COLUMN);
+
         $stmt = $panelDb->prepare(
             'UPDATE panel_users SET full_name=:fn, email=:em, user_quota=:quota, can_manage_plans=:cmp, can_delete_accounts=:cda
              WHERE id=:id AND role_id = (SELECT id FROM roles WHERE name = "reseller")'
@@ -83,13 +96,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute(['p'=>password_hash($newPassword, PASSWORD_BCRYPT), 'id'=>$resellerId]);
         }
 
-        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_updated', 'panel_user', $resellerId, null);
+        $afterStmt = $panelDb->prepare('SELECT username, full_name, email, user_quota, can_manage_plans, can_delete_accounts, is_active FROM panel_users WHERE id = :id');
+        $afterStmt->execute(['id' => $resellerId]);
+        $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $afterGrantsStmt = $panelDb->prepare('SELECT plan_id FROM reseller_plan_access WHERE reseller_id = :id ORDER BY plan_id');
+        $afterGrantsStmt->execute(['id' => $resellerId]);
+        $after['admin_plan_ids'] = $afterGrantsStmt->fetchAll(PDO::FETCH_COLUMN);
+        $after['password_changed'] = ($newPassword !== '' && strlen($newPassword) >= 6);
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_updated', 'panel_user', $resellerId, null, $before, $after);
         redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('changes_saved'), 'success');
     }
 
     if ($action === 'toggle_active') {
         $resellerId = (int) ($_POST['reseller_id'] ?? 0);
-        $panelDb->prepare('UPDATE panel_users SET is_active = NOT is_active WHERE id = :id')->execute(['id' => $resellerId]);
+        $statusStmt = $panelDb->prepare('SELECT username, is_active FROM panel_users WHERE id = :id');
+        $statusStmt->execute(['id' => $resellerId]);
+        $beforeStatus = $statusStmt->fetch(PDO::FETCH_ASSOC);
+        if ($beforeStatus) {
+            $panelDb->prepare('UPDATE panel_users SET is_active = NOT is_active WHERE id = :id')->execute(['id' => $resellerId]);
+            logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_status_changed', 'panel_user', $resellerId, null,
+                ['username' => $beforeStatus['username'], 'is_active' => (int) $beforeStatus['is_active']],
+                ['username' => $beforeStatus['username'], 'is_active' => (int) !$beforeStatus['is_active']]);
+        }
         redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_toggled'), 'success');
     }
 
@@ -100,8 +128,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int) $countStmt->fetchColumn() > 0) {
             redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_has_accounts'), 'error');
         }
+        $beforeStmt = $panelDb->prepare('SELECT username, full_name, email, user_quota, can_manage_plans, can_delete_accounts, is_active FROM panel_users WHERE id = :id');
+        $beforeStmt->execute(['id' => $resellerId]);
+        $before = $beforeStmt->fetch(PDO::FETCH_ASSOC) ?: [];
         $panelDb->prepare('DELETE FROM panel_users WHERE id = :id')->execute(['id' => $resellerId]);
-        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_deleted', 'panel_user', $resellerId, null);
+        logActivity($_SESSION['user_id'], $_SESSION['username'], 'reseller_deleted', 'panel_user', $resellerId, null, $before, null);
         redirectWithMessage(APP_BASE_URL . '/pages/resellers.php', __('reseller_deleted'), 'success');
     }
 }
