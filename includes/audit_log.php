@@ -56,6 +56,7 @@ function writeAuditEvent(array $event): void
     $ip = mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
     $ua = mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
     $requestId = isset($_SERVER['AUDIT_REQUEST_ID']) ? (string) $_SERVER['AUDIT_REQUEST_ID'] : bin2hex(random_bytes(16));
+    $createdAt = date('Y-m-d H:i:s');
 
     try {
         $pdo->beginTransaction();
@@ -68,7 +69,7 @@ function writeAuditEvent(array $event): void
             'action' => $action, 'target_type' => $targetType, 'target_id' => $targetId,
             'result' => $result, 'source' => $source, 'details' => $details,
             'before_data' => $before, 'after_data' => $after, 'ip_address' => $ip,
-            'user_agent' => $ua, 'request_id' => $requestId,
+            'user_agent' => $ua, 'request_id' => $requestId, 'created_at' => $createdAt,
         ];
         $canonical = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         $hash = hash('sha256', $state . "\n" . $canonical);
@@ -84,7 +85,7 @@ function writeAuditEvent(array $event): void
             'action' => $action, 'target_type' => $targetType, 'target_id' => $targetId,
             'result' => $result, 'source' => $source, 'details' => $details,
             'before_data' => $before, 'after_data' => $after, 'ip' => $ip,
-            'ua' => $ua, 'request_id' => $requestId,
+            'ua' => $ua, 'request_id' => $requestId, 'created_at' => $createdAt,
             'previous_hash' => $state, 'event_hash' => $hash,
         ]);
         $update = $pdo->prepare('UPDATE audit_chain_state SET last_hash = :hash WHERE id = 1');
