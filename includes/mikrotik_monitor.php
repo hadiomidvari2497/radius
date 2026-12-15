@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/mikrotik_api.php';
+require_once __DIR__ . '/telegram_alerts.php';
 
 function mikrotikUptimeSeconds(string $uptime): ?int
 {
@@ -39,7 +40,7 @@ function mikrotikSnmpInterfaces(array $nas): array
 function pollMikrotikNas(array $nas, PDO $db): array
 {
     $now=date('Y-m-d H:i:s'); $apiStatus='error'; $snmpStatus=empty($nas['snmp_enabled'])?'disabled':'error';
-    $identity=$version=$model=null; $uptime=$cpu=$totalMem=$freeMem=$temperature=null; $interfaces=[]; $details=[];
+    $identity=$version=$model=null; $uptime=$cpu=$totalMem=$freeMem=$temperature=null; $interfaces=[]; $details=[]; $transitionEvent=null;
     try {
         $client=connectMikrotikNas($nas);
         try {
@@ -87,10 +88,17 @@ function pollMikrotikNas(array $nas, PDO $db): array
             $db->prepare('INSERT INTO mikrotik_monitor_events (nas_id,event_type,severity,message) VALUES (:id,:type,:severity,:message)')
             ->execute(['id'=>$nas['id'],'type'=>$apiStatus==='success'?'router_recovered':'router_unreachable',
             'severity'=>$apiStatus==='success'?'info':'critical','message'=>$apiStatus==='success'?'Router API connectivity recovered':'Router API connectivity lost']);
+            $transitionEvent=$apiStatus==='success'?'router_recovered':'router_unreachable';
         }
         $db->prepare('UPDATE nas_devices SET monitor_last_status=:status,monitor_last_check=:at,monitor_last_error=:error WHERE id=:id')
         ->execute(['status'=>$apiStatus,'at'=>$now,'error'=>$apiStatus==='success'?null:($details['api_error']??'Monitoring failed'),'id'=>$nas['id']]);
         $db->commit();
     } catch(Throwable $e) { if($db->inTransaction())$db->rollBack(); throw $e; }
+    try {
+        telegramNotifyMikrotikPoll($nas, [
+            'api_status'=>$apiStatus, 'snmp_status'=>$snmpStatus, 'cpu_load'=>$cpu,
+            'total_memory'=>$totalMem, 'free_memory'=>$freeMem,
+        ], $transitionEvent);
+    } catch (Throwable $e) { error_log('MikroTik Telegram notification error: ' . $e->getMessage()); }
     return ['nas_id'=>(int)$nas['id'],'api_status'=>$apiStatus,'snmp_status'=>$snmpStatus,'interfaces'=>count($interfaces)];
 }
