@@ -71,6 +71,13 @@ function apiAccessLog(
             'ua'  => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255),
             'ms'  => $responseMs,
         ]);
+        writeAuditEvent([
+            'actor_id' => $userId, 'actor_username' => $username,
+            'actor_role' => $_SESSION['role'] ?? null, 'action' => 'api.' . $action,
+            'result' => $success ? 'success' : ($httpCode === 403 ? 'denied' : 'failure'),
+            'source' => 'api',
+            'details' => ['method' => $method, 'http_code' => $httpCode, 'response_time_ms' => $responseMs, 'api_token_id' => $tokenId],
+        ]);
     } catch (Throwable $e) {
         error_log('apiAccessLog failed: ' . $e->getMessage());
     }
