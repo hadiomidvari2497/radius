@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/audit_log.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
@@ -164,6 +165,13 @@ function logActivity(?int $actorId, ?string $actorUsername, string $action, ?str
     } catch (PDOException $e) {
         error_log('Activity log insert failed: ' . $e->getMessage());
     }
+    writeAuditEvent([
+        'actor_id' => $actorId, 'actor_username' => $actorUsername,
+        'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
+        'target_type' => $targetType, 'target_id' => $targetId,
+        'result' => in_array($action, ['login_failed', 'login_locked', 'access_denied'], true) ? 'failure' : 'success',
+        'source' => 'panel', 'details' => ['legacy_details' => $details],
+    ]);
 }
 
 /**
