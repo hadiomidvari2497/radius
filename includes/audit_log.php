@@ -41,7 +41,6 @@ function auditSanitizeValue($value, int $depth = 0)
  */
 function writeAuditEvent(array $event): void
 {
-    $pdo = getPanelDB();
     $actorId = isset($event['actor_id']) ? (int) $event['actor_id'] : null;
     $username = isset($event['actor_username']) ? mb_substr((string) $event['actor_username'], 0, 50) : null;
     $role = isset($event['actor_role']) ? mb_substr((string) $event['actor_role'], 0, 30) : null;
@@ -59,6 +58,7 @@ function writeAuditEvent(array $event): void
     $createdAt = date('Y-m-d H:i:s');
 
     try {
+        $pdo = getPanelDB();
         $pdo->beginTransaction();
         $state = $pdo->query('SELECT last_hash FROM audit_chain_state WHERE id = 1 FOR UPDATE')->fetchColumn();
         if (!is_string($state) || strlen($state) !== 64) {
