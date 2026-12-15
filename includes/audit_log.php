@@ -165,7 +165,7 @@ function verifyAuditChain(?PDO $pdo = null, int $batchSize = 1000): array
                 $reason = 'canonical_payload_encoding_failed';
                 break 2;
             }
-            $computedHash = hash('sha256', $previousHash . "\\n" . $canonical);
+            $computedHash = hash('sha256', $previousHash . "\n" . $canonical);
             if (!hash_equals($computedHash, (string) $row['event_hash'])) {
                 $firstBadId = $lastId;
                 $reason = 'event_hash_mismatch';
