@@ -79,7 +79,14 @@ function writeAuditEvent(array $event): void
              VALUES (:actor_id,:username,:role,:action,:target_type,:target_id,:result,:source,:details,
               :before_data,:after_data,:ip,:ua,:request_id,:previous_hash,:event_hash)'
         );
-        $stmt->execute($payload + ['previous_hash' => $state, 'event_hash' => $hash]);
+        $stmt->execute([
+            'actor_id' => $actorId, 'username' => $username, 'role' => $role,
+            'action' => $action, 'target_type' => $targetType, 'target_id' => $targetId,
+            'result' => $result, 'source' => $source, 'details' => $details,
+            'before_data' => $before, 'after_data' => $after, 'ip' => $ip,
+            'ua' => $ua, 'request_id' => $requestId,
+            'previous_hash' => $state, 'event_hash' => $hash,
+        ]);
         $update = $pdo->prepare('UPDATE audit_chain_state SET last_hash = :hash WHERE id = 1');
         $update->execute(['hash' => $hash]);
         $pdo->commit();
