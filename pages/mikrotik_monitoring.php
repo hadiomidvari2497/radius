@@ -1,69 +1,77 @@
 <?php
 require_once __DIR__ . '/../includes/permissions.php';
 require_once __DIR__ . '/../includes/mikrotik_monitor.php';
+require_once __DIR__ . '/../includes/functions.php';
 requirePermission('nas.manage');
 $db=getPanelDB();
 if($_SERVER['REQUEST_METHOD']==='POST'){
-    if(!verifyCsrf($_POST['csrf_token']??'')) redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','درخواست نامعتبر است.','error');
-    $id=(int)($_POST['nas_id']??0);
-    $q=$db->prepare('SELECT * FROM nas_devices WHERE id=:id'); $q->execute(['id'=>$id]); $nas=$q->fetch();
-    if(!$nas) redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','NAS پیدا نشد.','error');
-    $monitor=isset($_POST['monitor_enabled'])?1:0; $snmp=isset($_POST['snmp_enabled'])?1:0;
-    $interval=max(30,min(3600,(int)($_POST['monitor_interval_seconds']??60)));
-    $community=trim((string)($_POST['snmp_community']??''));
-    try {
-        $encrypted=$community!==''?encryptMikrotikPassword($community):$nas['snmp_community_enc'];
-        if($snmp && !$encrypted) throw new RuntimeException('برای فعال‌سازی SNMP باید Community را وارد کنید.');
-        if($snmp && !function_exists('snmp2_real_walk')) throw new RuntimeException('افزونه PHP SNMP نصب نیست؛ ابتدا آن را نصب و سپس فعال کنید.');
-        $db->prepare('UPDATE nas_devices SET monitor_enabled=:monitor,snmp_enabled=:snmp,snmp_community_enc=:community,monitor_interval_seconds=:interval WHERE id=:id')
-            ->execute(['monitor'=>$monitor,'snmp'=>$monitor?$snmp:0,'community'=>$encrypted,'interval'=>$interval,'id'=>$id]);
-        logActivity($_SESSION['user_id'],$_SESSION['username'],'mikrotik_monitor_settings_updated','nas',$id,'MikroTik monitoring settings updated');
-        redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','تنظیمات مانیتورینگ ذخیره شد.','success');
-    } catch(Throwable $e) { redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','ذخیره تنظیمات ناموفق بود: '.$e->getMessage(),'error'); }
+ if(!verifyCsrf($_POST['csrf_token']??'')) redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','درخواست نامعتبر است.','error');
+ $id=(int)($_POST['nas_id']??0);$q=$db->prepare("SELECT * FROM nas_devices WHERE id=:id AND nas_type='mikrotik'");$q->execute(['id'=>$id]);$nas=$q->fetch();
+ if(!$nas)redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php','NAS پیدا نشد.','error');
+ $monitor=isset($_POST['monitor_enabled'])?1:0;$snmp=isset($_POST['snmp_enabled'])?1:0;$interval=max(30,min(3600,(int)($_POST['monitor_interval_seconds']??60)));$community=trim((string)($_POST['snmp_community']??''));
+ try{$encrypted=$community!==''?encryptMikrotikPassword($community):$nas['snmp_community_enc'];if($snmp&&!$encrypted)throw new RuntimeException('برای فعال‌سازی SNMP باید Community را وارد کنید.');if($snmp&&!function_exists('snmp2_real_walk'))throw new RuntimeException('افزونه PHP SNMP نصب نیست.');
+ $db->prepare('UPDATE nas_devices SET monitor_enabled=:monitor,snmp_enabled=:snmp,snmp_community_enc=:community,monitor_interval_seconds=:interval WHERE id=:id')->execute(['monitor'=>$monitor,'snmp'=>$monitor?$snmp:0,'community'=>$encrypted,'interval'=>$interval,'id'=>$id]);
+ logActivity($_SESSION['user_id'],$_SESSION['username'],'mikrotik_monitor_settings_updated','nas',$id,'MikroTik monitoring settings updated');redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php?nas_id='.$id,'تنظیمات مانیتورینگ ذخیره شد.','success');
+ }catch(Throwable $e){redirectWithMessage(APP_BASE_URL.'/pages/mikrotik_monitoring.php?nas_id='.$id,'ذخیره تنظیمات ناموفق بود: '.$e->getMessage(),'error');}
 }
-$nasRows=$db->query("SELECT n.*,s.checked_at,s.api_status,s.snmp_status,s.router_identity,s.router_version,s.routerboard_model,s.uptime_seconds,s.cpu_load,s.total_memory,s.free_memory,s.temperature_c,s.interface_count
-FROM nas_devices n LEFT JOIN mikrotik_monitor_samples s ON s.id=(SELECT MAX(s2.id) FROM mikrotik_monitor_samples s2 WHERE s2.nas_id=n.id)
-WHERE n.nas_type='mikrotik' ORDER BY n.name")->fetchAll();
-$pageTitle='مانیتورینگ MikroTik';
-require_once __DIR__.'/../includes/layout_header.php';
+$nasRows=$db->query("SELECT id,name,nas_ip,monitor_enabled,snmp_enabled,snmp_community_enc,monitor_interval_seconds FROM nas_devices WHERE nas_type='mikrotik' ORDER BY name")->fetchAll();
+$selectedNasId=(int)($_GET['nas_id']??($nasRows[0]['id']??0));$selectedNas=null;foreach($nasRows as $row)if((int)$row['id']===$selectedNasId){$selectedNas=$row;break;}if(!$selectedNas&&$nasRows){$selectedNas=$nasRows[0];$selectedNasId=(int)$selectedNas['id'];}
+$pageTitle='داشبورد مانیتورینگ MikroTik';require_once __DIR__.'/../includes/layout_header.php';
 ?>
-<div class="card">
- <div class="card-header"><div><h2 class="card-title">مانیتورینگ روترها</h2><div class="card-subtitle">RouterOS API برای سلامت دستگاه و SNMP برای شمارنده‌های Interface</div></div></div>
- <div class="alert alert-info">این بخش فقط خواندنی است. هیچ تنظیمی روی روتر تغییر نمی‌دهد و هیچ کاربری را قطع نمی‌کند. برای SNMP، دسترسی شبکه را به IP سرور مانیتورینگ محدود کنید.</div>
- <?php if(!function_exists('snmp2_real_walk')): ?><div class="alert alert-warning">افزونه PHP SNMP در این محیط در دسترس نیست؛ مانیتورینگ API مستقل از آن کار می‌کند.</div><?php endif; ?>
- <?php if(!$nasRows): ?><div class="empty-state">هنوز روتر MikroTik ثبت نشده است.</div><?php endif; ?>
- <?php foreach($nasRows as $n): ?>
- <section style="border:1px solid var(--border);border-radius:12px;padding:16px;margin:14px 0">
-  <div class="card-header"><div><h3 class="card-title"><?php echo e($n['name']); ?></h3><div class="card-subtitle mono"><?php echo e($n['nas_ip']); ?></div></div>
-   <span class="badge <?php echo $n['monitor_last_status']==='success'?'status-active':'status-disabled'; ?>"><?php echo e($n['monitor_last_status']?:'غیرفعال'); ?></span></div>
-  <div class="grid grid-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0">
-   <div><small>CPU</small><h3><?php echo $n['cpu_load']===null?'-':(int)$n['cpu_load'].'%'; ?></h3></div>
-   <div><small>RAM آزاد</small><h3><?php echo $n['free_memory']?e(mikrotikFormatBytes((int)$n['free_memory'])):'-'; ?></h3></div>
-   <div><small>Uptime</small><h3><?php echo $n['uptime_seconds']?e(gmdate('d\d H\h i\m', (int)$n['uptime_seconds'])):'-'; ?></h3></div>
-   <div><small>Interfaceهای SNMP</small><h3><?php echo (int)$n['interface_count']; ?></h3></div>
-  </div>
-  <div class="form-hint">آخرین نمونه: <?php echo e($n['checked_at']?:'هنوز نمونه‌ای ثبت نشده'); ?> · API: <?php echo e($n['api_status']?:'-'); ?> · SNMP: <?php echo e($n['snmp_status']?:'-'); ?> · نسخه: <?php echo e($n['router_version']?:'-'); ?> · مدل: <?php echo e($n['routerboard_model']?:'-'); ?></div>
-  <?php
-  $ifs=$db->prepare('SELECT if_name,in_bps,out_bps,checked_at FROM mikrotik_interface_samples WHERE nas_id=:nas1 AND id IN (SELECT MAX(id) FROM mikrotik_interface_samples WHERE nas_id=:nas2 GROUP BY if_index) ORDER BY if_name');
-  $ifs->execute(['nas1'=>$n['id'],'nas2'=>$n['id']]); $interfaces=$ifs->fetchAll();
-  ?>
-  <?php if($interfaces): ?><div class="table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Interface</th><th>دریافت</th><th>ارسال</th><th>نمونه</th></tr></thead><tbody>
-  <?php foreach($interfaces as $i): ?><tr><td class="mono"><?php echo e($i['if_name']); ?></td><td><?php echo $i['in_bps']===null?'-':e(mikrotikFormatBits((int)$i['in_bps'])); ?></td><td><?php echo $i['out_bps']===null?'-':e(formatBits((int)$i['out_bps'])); ?></td><td><?php echo e($i['checked_at']); ?></td></tr><?php endforeach; ?>
-  </tbody></table></div><?php endif; ?>
-  <form method="POST" style="margin-top:16px">
-   <?php echo csrfField(); ?><input type="hidden" name="nas_id" value="<?php echo (int)$n['id']; ?>">
-   <div class="form-row">
-    <div class="form-group"><label><input type="checkbox" name="monitor_enabled" value="1" <?php echo $n['monitor_enabled']?'checked':''; ?>> فعال‌سازی مانیتورینگ API</label></div>
-    <div class="form-group"><label><input type="checkbox" name="snmp_enabled" value="1" <?php echo $n['snmp_enabled']?'checked':''; ?>> فعال‌سازی SNMP</label></div>
-    <div class="form-group"><label class="form-label">فاصله نمونه‌برداری (ثانیه)</label><input class="form-control" type="number" min="30" max="3600" name="monitor_interval_seconds" value="<?php echo (int)$n['monitor_interval_seconds']; ?>"></div>
-   </div>
-   <div class="form-group"><label class="form-label">SNMP Community</label><input class="form-control" type="password" name="snmp_community" autocomplete="new-password" placeholder="<?php echo $n['snmp_community_enc']?'برای حفظ مقدار فعلی خالی بگذارید':'Community اختصاصی و محدودشده'; ?>"></div>
-   <button class="btn btn-primary" type="submit">ذخیره تنظیمات</button>
-  </form>
- </section>
- <?php endforeach; ?>
-</div>
-<?php
-function formatBytes(int $bytes): string { $units=['B','KB','MB','GB','TB']; $i=0; $v=(float)$bytes; while($v>=1024 && $i<count($units)-1){$v/=1024;$i++;} return number_format($v,1).' '.$units[$i]; }
-function formatBits(int $bps): string { $units=['bps','Kbps','Mbps','Gbps']; $i=0; $v=(float)$bps; while($v>=1000 && $i<count($units)-1){$v/=1000;$i++;} return number_format($v,2).' '.$units[$i]; }
-require_once __DIR__.'/../includes/layout_footer.php';
+<style>
+.mtk-page{--ml:var(--glass-border);--mp:var(--bg-card);display:grid;gap:18px}.mtk-hero{position:relative;overflow:hidden;padding:24px;border:1px solid var(--ml);border-radius:20px;background:radial-gradient(ellipse at 90% 0%,rgba(6,182,212,.18),transparent 48%),linear-gradient(135deg,rgba(99,102,241,.12),var(--mp) 65%);box-shadow:var(--shadow-md)}.mtk-hero-top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}.mtk-eyebrow{font-size:.7rem;letter-spacing:.13em;font-weight:800;color:var(--accent-3);margin-bottom:7px}.mtk-hero h1{font-size:1.45rem;margin:0;color:var(--text-primary)}.mtk-hero p{margin:7px 0 0;color:var(--text-muted);font-size:.84rem}.mtk-controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.mtk-select,.mtk-search{background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--ml);border-radius:10px;padding:10px 12px;font:inherit;min-width:170px}.mtk-live{display:inline-flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--ml);border-radius:30px;background:var(--mp);font-size:.75rem;color:var(--text-secondary);white-space:nowrap}.mtk-live i{width:8px;height:8px;border-radius:50%;background:var(--warning)}.mtk-live.ok i{background:var(--success);box-shadow:0 0 0 4px rgba(16,185,129,.13)}.mtk-live.bad i{background:var(--danger)}.mtk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.mtk-kpi{padding:17px;border:1px solid var(--ml);border-radius:15px;background:var(--mp);min-width:0;box-shadow:var(--shadow-sm)}.mtk-kpi-head{display:flex;justify-content:space-between;align-items:center;color:var(--text-muted);font-size:.75rem}.mtk-kpi-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:rgba(99,102,241,.12);color:var(--accent-1);font-size:1rem}.mtk-kpi strong{display:block;font-size:1.4rem;line-height:1.4;margin-top:8px;color:var(--text-primary);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.mtk-kpi small{display:block;color:var(--text-muted);font-size:.7rem;margin-top:2px}.mtk-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,.85fr);gap:16px}.mtk-panel{min-width:0;padding:19px;border:1px solid var(--ml);border-radius:16px;background:var(--mp);box-shadow:var(--shadow-sm)}.mtk-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.mtk-panel-head h2{font-size:.98rem;margin:0;color:var(--text-primary)}.mtk-panel-head p{font-size:.72rem;color:var(--text-muted);margin:5px 0 0}.mtk-range{display:flex;gap:4px;padding:4px;background:var(--bg-base);border:1px solid var(--ml);border-radius:10px}.mtk-range button{border:0;background:transparent;color:var(--text-muted);padding:7px 10px;border-radius:7px;font:inherit;font-size:.7rem;cursor:pointer}.mtk-range button.active{background:var(--accent-1);color:white}.mtk-chart-wrap{height:260px;position:relative}.mtk-chart-wrap svg{width:100%;height:100%;overflow:visible}.mtk-chart-empty,.mtk-empty{height:100%;display:grid;place-items:center;color:var(--text-muted);font-size:.8rem;padding:20px;text-align:center}.mtk-legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:7px;color:var(--text-muted);font-size:.72rem}.mtk-legend span{display:inline-flex;align-items:center;gap:7px}.mtk-legend i{width:17px;height:3px;border-radius:4px;background:#22d3ee}.mtk-legend .out i{background:#a78bfa}.mtk-interface-list{display:grid;gap:8px;max-height:300px;overflow:auto}.mtk-iface{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px;border:1px solid transparent;border-radius:10px;background:rgba(127,127,127,.045);cursor:pointer;text-align:inherit;color:inherit;width:100%;font:inherit}.mtk-iface:hover,.mtk-iface.active{border-color:rgba(99,102,241,.45);background:rgba(99,102,241,.09)}.mtk-iface-name{min-width:0;display:flex;align-items:center;gap:8px;font-size:.76rem;font-weight:700;overflow-wrap:anywhere}.mtk-iface-dot{width:7px;height:7px;border-radius:50%;background:var(--success);flex:0 0 auto}.mtk-iface-speeds{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:.67rem;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}.mtk-table-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mtk-search{min-width:210px;padding:8px 10px;font-size:.78rem}.mtk-table-wrap{overflow:auto}.mtk-table{width:100%;border-collapse:collapse;min-width:580px}.mtk-table th,.mtk-table td{padding:11px 12px;border-bottom:1px solid var(--ml);text-align:start;font-size:.76rem}.mtk-table th{color:var(--text-muted);font-weight:700;white-space:nowrap}.mtk-table td{color:var(--text-secondary);font-variant-numeric:tabular-nums}.mtk-table tr{cursor:pointer}.mtk-table tbody tr:hover,.mtk-table tbody tr.selected{background:rgba(99,102,241,.08)}.mtk-ifname{color:var(--text-primary)!important;font-weight:700}.mtk-up{color:#22d3ee!important}.mtk-down{color:#a78bfa!important}.mtk-config summary{cursor:pointer;color:var(--text-primary);font-weight:700;font-size:.85rem}.mtk-config form{margin-top:16px}.mtk-config .form-row{grid-template-columns:repeat(3,minmax(0,1fr))}.mtk-foot{display:flex;justify-content:space-between;gap:10px;color:var(--text-muted);font-size:.68rem;flex-wrap:wrap}@media(max-width:980px){.mtk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mtk-grid{grid-template-columns:1fr}}@media(max-width:620px){.mtk-hero-top{flex-direction:column}.mtk-controls{width:100%}.mtk-select{flex:1;min-width:0;width:100%}.mtk-kpis{gap:8px}.mtk-kpi{padding:12px}.mtk-kpi strong{font-size:1.15rem}.mtk-panel{padding:13px}.mtk-panel-head{flex-direction:column}.mtk-config .form-row{grid-template-columns:1fr}.mtk-chart-wrap{height:220px}}
+</style>
+<div class="mtk-page" id="mtk-dashboard" data-api="<?php echo e(APP_BASE_URL); ?>/api/mikrotik_monitoring_data.php">
+<?php if(!$nasRows): ?><div class="card empty-state">هنوز روتر MikroTik ثبت نشده است.</div><?php else: ?>
+<section class="mtk-hero"><div class="mtk-hero-top"><div><div class="mtk-eyebrow">HD RADIUS · NETWORK INTELLIGENCE</div><h1>مرکز مانیتورینگ شبکه</h1><p>نمای زنده سلامت روتر، پهنای باند و عملکرد تمام اینترفیس‌ها</p></div><div class="mtk-controls"><select class="mtk-select" id="mtk-router" aria-label="انتخاب روتر"><?php foreach($nasRows as $n): ?><option value="<?php echo (int)$n['id']; ?>" <?php echo (int)$n['id']===$selectedNasId?'selected':''; ?>><?php echo e($n['name']); ?> · <?php echo e($n['nas_ip']); ?></option><?php endforeach; ?></select><span class="mtk-live" id="mtk-live"><i></i><span id="mtk-live-text">در حال اتصال...</span></span></div></div></section>
+<section class="mtk-kpis">
+<article class="mtk-kpi"><div class="mtk-kpi-head"><span>مصرف CPU</span><span class="mtk-kpi-icon">⌁</span></div><strong id="mtk-cpu">—</strong><small>بار پردازنده روتر</small></article>
+<article class="mtk-kpi"><div class="mtk-kpi-head"><span>حافظه آزاد</span><span class="mtk-kpi-icon">▤</span></div><strong id="mtk-ram">—</strong><small id="mtk-ram-sub">از حافظه کل</small></article>
+<article class="mtk-kpi"><div class="mtk-kpi-head"><span>مدت روشن بودن</span><span class="mtk-kpi-icon">◷</span></div><strong id="mtk-uptime">—</strong><small id="mtk-version">نسخه RouterOS —</small></article>
+<article class="mtk-kpi"><div class="mtk-kpi-head"><span>اینترفیس‌های SNMP</span><span class="mtk-kpi-icon">⌘</span></div><strong id="mtk-if-count">—</strong><small id="mtk-model">مدل روتر —</small></article>
+</section>
+<section class="mtk-grid"><article class="mtk-panel"><div class="mtk-panel-head"><div><h2>نمودار ترافیک اینترفیس</h2><p id="mtk-chart-subtitle">برای مشاهده نمودار، یک اینترفیس انتخاب کنید.</p></div><div class="mtk-range" role="group"><button type="button" data-range="60" class="active">۱ ساعت</button><button type="button" data-range="360">۶ ساعت</button><button type="button" data-range="1440">۲۴ ساعت</button></div></div><div class="mtk-chart-wrap" id="mtk-chart"><div class="mtk-chart-empty">در انتظار دریافت داده‌ها...</div></div><div class="mtk-legend"><span><i></i> دریافت (Download)</span><span class="out"><i></i> ارسال (Upload)</span></div></article>
+<article class="mtk-panel"><div class="mtk-panel-head"><div><h2>پرترافیک‌ترین اینترفیس‌ها</h2><p>برای مشاهده نمودار، یک اینترفیس را انتخاب کنید.</p></div></div><div class="mtk-interface-list" id="mtk-top-interfaces"><div class="mtk-empty">در حال دریافت...</div></div></article></section>
+<section class="mtk-panel"><div class="mtk-panel-head"><div><h2>وضعیت تمام اینترفیس‌ها</h2><p>سرعت لحظه‌ای بر اساس آخرین دو نمونه SNMP</p></div><div class="mtk-table-tools"><input id="mtk-search" class="mtk-search" type="search" placeholder="جستجوی اینترفیس..."><span class="form-hint" id="mtk-sample-time">آخرین نمونه: —</span></div></div><div class="mtk-table-wrap"><table class="mtk-table"><thead><tr><th>اینترفیس</th><th>دریافت</th><th>ارسال</th><th>مجموع</th><th>شاخص</th></tr></thead><tbody id="mtk-interface-rows"><tr><td colspan="5" class="mtk-empty">در حال دریافت اطلاعات...</td></tr></tbody></table></div></section>
+<details class="mtk-panel mtk-config"><summary>تنظیمات جمع‌آوری اطلاعات و SNMP</summary><form method="POST"><?php echo csrfField(); ?><input type="hidden" name="nas_id" value="<?php echo (int)$selectedNas['id']; ?>"><div class="form-row"><div class="form-group"><label><input type="checkbox" name="monitor_enabled" value="1" <?php echo $selectedNas['monitor_enabled']?'checked':''; ?>> فعال‌سازی مانیتورینگ API</label></div><div class="form-group"><label><input type="checkbox" name="snmp_enabled" value="1" <?php echo $selectedNas['snmp_enabled']?'checked':''; ?>> فعال‌سازی SNMP</label></div><div class="form-group"><label class="form-label">فاصله نمونه‌برداری (ثانیه)</label><input class="form-control" type="number" min="30" max="3600" name="monitor_interval_seconds" value="<?php echo (int)$selectedNas['monitor_interval_seconds']; ?>"></div></div><div class="form-group"><label class="form-label">SNMP Community</label><input class="form-control" type="password" name="snmp_community" autocomplete="new-password" placeholder="<?php echo $selectedNas['snmp_community_enc']?'برای حفظ مقدار فعلی خالی بگذارید':'Community اختصاصی'; ?>"></div><button class="btn btn-primary" type="submit">ذخیره تنظیمات</button></form><p class="form-hint">Community به‌صورت رمزگذاری‌شده ذخیره می‌شود. دسترسی SNMP را در RouterOS فقط به IP مانیتورینگ محدود کنید.</p></details>
+<div class="mtk-foot"><span>به‌روزرسانی خودکار هر ۳۰ ثانیه · فقط خواندنی</span><span id="mtk-updated">—</span></div>
+<?php endif; ?></div>
+<script>
+(function(){
+const root=document.getElementById('mtk-dashboard');if(!root||!document.getElementById('mtk-router'))return;
+const api=root.dataset.api,router=document.getElementById('mtk-router');let range=60,selectedIndex=null,payload=null,busy=false;
+const $=id=>document.getElementById(id);
+const fmtRate=v=>{v=Number(v||0);const u=['bps','Kbps','Mbps','Gbps'];let i=0;while(v>=1000&&i<3){v/=1000;i++;}return v.toFixed(i?2:0)+' '+u[i];};
+const fmtBytes=v=>{v=Number(v||0);const u=['B','KB','MB','GB','TB'];let i=0;while(v>=1024&&i<4){v/=1024;i++;}return v.toFixed(1)+' '+u[i];};
+const fmtUptime=s=>{s=Number(s||0);if(!s)return '—';const d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;return(d?d+' روز ':'')+h+' ساعت '+Math.floor(s/60)+' دقیقه';};
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function live(ok,msg){$('mtk-live').className='mtk-live '+(ok?'ok':'bad');$('mtk-live-text').textContent=msg;}
+function chart(rows){
+const box=$('mtk-chart');if(!rows||!rows.length){box.innerHTML='<div class="mtk-chart-empty">برای این بازه هنوز داده‌ای ثبت نشده است.</div>';return;}
+const w=900,h=250,p={l:70,r:16,t:14,b:32},cw=w-p.l-p.r,ch=h-p.t-p.b,max=Math.max(1,...rows.map(v=>Math.max(+v.in_bps||0,+v.out_bps||0)))*1.12;
+const x=i=>p.l+(rows.length===1?cw/2:i/(rows.length-1)*cw),y=v=>p.t+ch-(Number(v||0)/max)*ch;
+let grid='',labels='';for(let i=0;i<=4;i++){const yy=p.t+ch*i/4;grid+='<line x1="'+p.l+'" y1="'+yy+'" x2="'+(w-p.r)+'" y2="'+yy+'" stroke="currentColor" opacity=".12" stroke-dasharray="4 5"/>';labels+='<text x="'+(p.l-9)+'" y="'+(yy+4)+'" text-anchor="end" fill="currentColor" opacity=".58" font-size="11">'+safe(fmtRate(max*(1-i/4)))+'</text>';}
+const path=key=>rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(r[key]).toFixed(1)).join(' ');
+const area=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(r.in_bps).toFixed(1)).join(' ')+' L '+x(rows.length-1)+' '+(p.t+ch)+' L '+x(0)+' '+(p.t+ch)+' Z';
+const first=new Date(rows[0].point_time.replace(' ','T')),last=new Date(rows[rows.length-1].point_time.replace(' ','T'));
+box.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="نمودار سرعت دریافت و ارسال"><defs><linearGradient id="mtkfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".24"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>'+grid+labels+'<path d="'+area+'" fill="url(#mtkfill)"/><path d="'+path('in_bps')+'" fill="none" stroke="#22d3ee" stroke-width="2.8" stroke-linecap="round"/><path d="'+path('out_bps')+'" fill="none" stroke="#a78bfa" stroke-width="2.8" stroke-linecap="round"/><text x="'+p.l+'" y="'+(h-7)+'" fill="currentColor" opacity=".58" font-size="11">'+first.toLocaleTimeString()+'</text><text x="'+(w-p.r)+'" y="'+(h-7)+'" text-anchor="end" fill="currentColor" opacity=".58" font-size="11">'+last.toLocaleTimeString()+'</text></svg>';
+}
+function render(data){
+payload=data;const r=data.router||{},ifs=data.interfaces||[];
+$('mtk-cpu').textContent=r.cpu_load===null||r.cpu_load===undefined?'—':r.cpu_load+'%';$('mtk-ram').textContent=r.free_memory===null?'—':fmtBytes(r.free_memory);$('mtk-ram-sub').textContent=r.total_memory?'از '+fmtBytes(r.total_memory)+' حافظه کل':'حافظه کل نامشخص';$('mtk-uptime').textContent=fmtUptime(r.uptime_seconds);$('mtk-version').textContent='RouterOS '+(r.router_version||'—');$('mtk-if-count').textContent=String(ifs.length);$('mtk-model').textContent=r.routerboard_model||'مدل نامشخص';$('mtk-sample-time').textContent='آخرین نمونه: '+(r.checked_at||'—');$('mtk-updated').textContent='آخرین دریافت: '+new Date().toLocaleTimeString();
+live(r.api_status==='success'&&r.snmp_status==='success',r.api_status==='success'&&r.snmp_status==='success'?'API و SNMP متصل':'وضعیت نیازمند بررسی');
+const top=$('mtk-top-interfaces');top.replaceChildren();[...ifs].sort((a,b)=>(+b.in_bps||0)+(+b.out_bps||0)-((+a.in_bps||0)+(+a.out_bps||0))).slice(0,7).forEach(it=>{const b=document.createElement('button');b.type='button';b.className='mtk-iface'+(+it.if_index===+selectedIndex?' active':'');b.innerHTML='<span class="mtk-iface-name"><i class="mtk-iface-dot"></i>'+safe(it.if_name)+'</span><span class="mtk-iface-speeds"><span>↓ '+fmtRate(it.in_bps)+'</span><span>↑ '+fmtRate(it.out_bps)+'</span></span>';b.addEventListener('click',()=>selectInterface(it.if_index));top.appendChild(b);});
+const body=$('mtk-interface-rows'),q=$('mtk-search').value.trim().toLowerCase();body.replaceChildren();const sorted=[...ifs].sort((a,b)=>(+b.in_bps||0)+(+b.out_bps||0)-((+a.in_bps||0)+(+a.out_bps||0)));
+sorted.filter(it=>String(it.if_name).toLowerCase().includes(q)).forEach(it=>{const tr=document.createElement('tr');if(+it.if_index===+selectedIndex)tr.className='selected';tr.innerHTML='<td class="mtk-ifname">'+safe(it.if_name)+'</td><td class="mtk-up">↓ '+fmtRate(it.in_bps)+'</td><td class="mtk-down">↑ '+fmtRate(it.out_bps)+'</td><td>'+fmtRate((+it.in_bps||0)+(+it.out_bps||0))+'</td><td>'+it.if_index+'</td>';tr.addEventListener('click',()=>selectInterface(it.if_index));body.appendChild(tr);});
+if(!body.children.length)body.innerHTML='<tr><td colspan="5" class="mtk-empty">اینترفیس مطابق جستجو پیدا نشد.</td></tr>';
+const chosen=ifs.find(v=>+v.if_index===+selectedIndex);$('mtk-chart-subtitle').textContent=(chosen?chosen.if_name:'اینترفیس انتخابی')+' · نرخ بر حسب بیت بر ثانیه';chart(data.history||[]);
+}
+async function load(){if(busy)return;busy=true;try{const p=new URLSearchParams({nas_id:router.value,range:String(range)});if(selectedIndex!==null)p.set('if_index',String(selectedIndex));const res=await fetch(api+'?'+p.toString(),{credentials:'same-origin',headers:{Accept:'application/json'}});const data=await res.json();if(!res.ok)throw new Error(data.error||'خطا در دریافت اطلاعات');if(selectedIndex===null&&data.selected_if_index!==null)selectedIndex=Number(data.selected_if_index);render(data);}catch(e){live(false,'خطا در دریافت اطلاعات');$('mtk-chart').innerHTML='<div class="mtk-chart-empty">'+safe(e.message)+'</div>';}finally{busy=false;}}
+function selectInterface(i){selectedIndex=Number(i);load();}
+router.addEventListener('change',()=>{selectedIndex=null;load();});$('mtk-search').addEventListener('input',()=>{if(payload)render(payload);});
+document.querySelectorAll('.mtk-range button').forEach(b=>b.addEventListener('click',()=>{range=Number(b.dataset.range);document.querySelectorAll('.mtk-range button').forEach(x=>x.classList.toggle('active',x===b));load();}));
+load();setInterval(load,30000);
+})();
+</script>
+<?php endif; ?>
+<?php require_once __DIR__.'/../includes/layout_footer.php'; ?>
