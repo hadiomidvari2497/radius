@@ -68,7 +68,7 @@ const chosen=ifs.find(v=>+v.if_index===+selectedIndex);$('mtk-chart-subtitle').t
 }
 async function load(){if(busy)return;busy=true;try{const p=new URLSearchParams({nas_id:router.value,range:String(range)});if(selectedIndex!==null)p.set('if_index',String(selectedIndex));const res=await fetch(api+'?'+p.toString(),{credentials:'same-origin',headers:{Accept:'application/json'}});const data=await res.json();if(!res.ok)throw new Error(data.error||'خطا در دریافت اطلاعات');if(selectedIndex===null&&data.selected_if_index!==null)selectedIndex=Number(data.selected_if_index);render(data);}catch(e){live(false,'خطا در دریافت اطلاعات');$('mtk-chart').innerHTML='<div class="mtk-chart-empty">'+safe(e.message)+'</div>';}finally{busy=false;}}
 function selectInterface(i){selectedIndex=Number(i);load();}
-router.addEventListener('change',()=>{selectedIndex=null;load();});$('mtk-search').addEventListener('input',()=>{if(payload)render(payload);});
+router.addEventListener('change',()=>{window.location.href=window.location.pathname+'?nas_id='+encodeURIComponent(router.value);});$('mtk-search').addEventListener('input',()=>{if(payload)render(payload);});
 document.querySelectorAll('.mtk-range button').forEach(b=>b.addEventListener('click',()=>{range=Number(b.dataset.range);document.querySelectorAll('.mtk-range button').forEach(x=>x.classList.toggle('active',x===b));load();}));
 load();setInterval(load,30000);
 })();
