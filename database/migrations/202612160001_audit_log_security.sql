@@ -34,18 +34,12 @@ CREATE TABLE IF NOT EXISTS audit_events (
     INDEX idx_audit_ip_time (ip_address, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DELIMITER //
 CREATE TRIGGER audit_events_no_update
 BEFORE UPDATE ON audit_events
 FOR EACH ROW
-BEGIN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_events is append-only';
-END//
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_events is append-only';
 
 CREATE TRIGGER audit_events_no_delete
 BEFORE DELETE ON audit_events
 FOR EACH ROW
-BEGIN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_events is append-only';
-END//
-DELIMITER ;
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_events is append-only';
