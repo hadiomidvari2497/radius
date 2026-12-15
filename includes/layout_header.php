@@ -131,7 +131,7 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             <?php endif; ?>
             <?php endif; ?>
 
-            <?php if (isAdmin() && (hasPermission('resellers.manage') || hasPermission('nas.manage') || hasPermission('activity_log.view') || hasPermission('admins.manage'))): ?>
+            <?php if (isAdmin() && (hasPermission('resellers.manage') || hasPermission('nas.manage') || hasPermission('activity_log.view') || hasPermission('admins.manage') || hasPermission('settings.manage'))): ?>
             <div class="nav-section-label"><?php echo __('nav.section_system'); ?></div>
             <?php if (hasPermission('resellers.manage')): ?>
             <a href="<?php echo APP_BASE_URL; ?>/pages/resellers.php" class="nav-link <?php echo $currentPage === 'resellers.php' ? 'active' : ''; ?>">
@@ -151,6 +151,11 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             <?php if (hasPermission('nas.manage')): ?>
             <a href="<?php echo APP_BASE_URL; ?>/pages/mikrotik_monitoring.php" class="nav-link <?php echo $currentPage === 'mikrotik_monitoring.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('activity'); ?></span> مانیتورینگ MikroTik
+            </a>
+            <?php endif; ?>
+            <?php if (hasPermission('settings.manage')): ?>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/telegram_settings.php" class="nav-link <?php echo $currentPage === 'telegram_settings.php' ? 'active' : ''; ?>">
+                <span class="icon">✈️</span> اعلان تلگرام
             </a>
             <?php endif; ?>
             <?php if (hasPermission('activity_log.view')): ?>
