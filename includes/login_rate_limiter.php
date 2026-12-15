@@ -60,7 +60,8 @@ function loginRateLimitIsBlocked(string $ip, string $username): bool
         }
 
         $select = $db->prepare(
-            'SELECT bucket_type, bucket_key, attempts, blocked_until
+            'SELECT bucket_type, bucket_key,
+                    (blocked_until IS NOT NULL AND blocked_until > NOW()) AS is_blocked
              FROM login_attempt_limits
              WHERE (bucket_type = :type_one AND bucket_key = :key_one)
                 OR (bucket_type = :type_two AND bucket_key = :key_two)
@@ -77,7 +78,7 @@ function loginRateLimitIsBlocked(string $ip, string $username): bool
 
         $blocked = false;
         foreach ($rows as $row) {
-            if ($row['blocked_until'] !== null && strtotime($row['blocked_until']) > time()) {
+            if ((int) $row['is_blocked'] === 1) {
                 $blocked = true;
             }
         }
@@ -126,7 +127,8 @@ function loginRateLimitRecordFailure(string $ip, string $username): void
 
         // Lock in deterministic order to avoid deadlocks between concurrent attempts.
         $select = $db->prepare(
-            'SELECT bucket_type, bucket_key, attempts, window_started_at
+            'SELECT bucket_type, bucket_key,
+                    (window_started_at <= DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS window_expired
              FROM login_attempt_limits
              WHERE (bucket_type = :type_one AND bucket_key = :key_one)
                 OR (bucket_type = :type_two AND bucket_key = :key_two)
@@ -145,6 +147,11 @@ function loginRateLimitRecordFailure(string $ip, string $username): void
             $byType[$row['bucket_type']] = $row;
         }
 
+        $reset = $db->prepare(
+            'UPDATE login_attempt_limits
+             SET attempts = 0, window_started_at = NOW(), blocked_until = NULL
+             WHERE bucket_type = :type AND bucket_key = :key'
+        );
         $update = $db->prepare(
             'UPDATE login_attempt_limits
              SET attempts = attempts + 1,
@@ -156,13 +163,7 @@ function loginRateLimitRecordFailure(string $ip, string $username): void
         );
 
         foreach ($buckets as $bucket) {
-            $row = $byType[$bucket['type']] ?? null;
-            if ($row && strtotime($row['window_started_at']) <= time() - (LOGIN_RATE_LIMIT_WINDOW_MINUTES * 60)) {
-                $reset = $db->prepare(
-                    'UPDATE login_attempt_limits
-                     SET attempts = 0, window_started_at = NOW(), blocked_until = NULL
-                     WHERE bucket_type = :type AND bucket_key = :key'
-                );
+            if (!empty($byType[$bucket['type']]['window_expired'])) {
                 $reset->execute(['type' => $bucket['type'], 'key' => $bucket['key']]);
             }
             $update->execute([
