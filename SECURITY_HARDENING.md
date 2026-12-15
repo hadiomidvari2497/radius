@@ -16,6 +16,7 @@
 
 ## Operational safety
 - This feature requires running `database/migrations/202612170001_login_rate_limits.sql` once against `radius_panel` before deploying the PHP changes.
+- The limiter uses PHP `REMOTE_ADDR`. Because the panel is behind Cloudflare, verify Nginx restores the real client IP using `CF-Connecting-IP` only from trusted Cloudflare proxy ranges; never trust a forwarding header from arbitrary clients.
 - Do not deploy the PHP change before the migration; the limiter intentionally fails closed if its table is unavailable.
 - No RADIUS tables, subscriber credentials, MikroTik configuration, or service restarts are involved.
 - CI remains manual-only until the Actions quota is restored.
