@@ -17,7 +17,7 @@ $checks = [
     ],
     'mfa_verify.php' => [
         'MFA completion after challenge' => 'completeMfaLogin($userId)',
-        'recovery factor accepted' => "'recovery'",
+        'recovery factor accepted' => "'value="recovery"'",
     ],
     'pages/security.php' => [
         'recovery codes shown once' => "unset(\$_SESSION['mfa_recovery_codes_once'])",
