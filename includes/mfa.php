@@ -1,0 +1,252 @@
+<?php
+/**
+ * Mandatory panel MFA helpers.
+ *
+ * TOTP follows RFC 6238 (SHA-1, 30-second step, six digits).
+ * TOTP secrets are encrypted with the existing application credential key.
+ * Recovery codes are stored only as SHA-256 hashes and consumed atomically.
+ */
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/mikrotik_api.php';
+require_once __DIR__ . '/telegram_alerts.php';
+
+function mfaGetUserConfig(int $userId): array
+{
+    $stmt = getPanelDB()->prepare('SELECT * FROM panel_user_mfa WHERE user_id = :id');
+    $stmt->execute(['id' => $userId]);
+    return $stmt->fetch() ?: [];
+}
+
+function mfaBase32Encode(string $data): string
+{
+    $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $bits = '';
+    foreach (str_split($data) as $char) {
+        $bits .= str_pad(decbin(ord($char)), 8, '0', STR_PAD_LEFT);
+    }
+    $out = '';
+    foreach (str_split($bits, 5) as $chunk) {
+        if (strlen($chunk) < 5) $chunk = str_pad($chunk, 5, '0', STR_PAD_RIGHT);
+        $out .= $alphabet[bindec($chunk)];
+    }
+    return $out;
+}
+
+function mfaBase32Decode(string $encoded): string
+{
+    $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $encoded = strtoupper(rtrim(str_replace(' ', '', $encoded), '='));
+    $bits = '';
+    foreach (str_split($encoded) as $char) {
+        $value = strpos($alphabet, $char);
+        if ($value === false) throw new InvalidArgumentException('Invalid Base32 secret.');
+        $bits .= str_pad(decbin($value), 5, '0', STR_PAD_LEFT);
+    }
+    $out = '';
+    foreach (str_split($bits, 8) as $chunk) {
+        if (strlen($chunk) === 8) $out .= chr(bindec($chunk));
+    }
+    return $out;
+}
+
+function mfaGenerateTotpSecret(): string
+{
+    return mfaBase32Encode(random_bytes(20));
+}
+
+function mfaTotpProvisioningUri(string $username, string $secret, string $issuer = 'HD Radius'): string
+{
+    $label = rawurlencode($issuer . ':' . $username);
+    return 'otpauth://totp/' . $label . '?secret=' . rawurlencode($secret)
+        . '&issuer=' . rawurlencode($issuer) . '&algorithm=SHA1&digits=6&period=30';
+}
+
+/** Return the matching time-step, or null when the code is invalid/replayed. */
+function mfaMatchTotpStep(string $secret, string $code, ?int $lastAcceptedStep = null, ?int $now = null): ?int
+{
+    $code = preg_replace('/\\D+/', '', $code);
+    if (!preg_match('/^\\d{6}$/', $code)) return null;
+    $key = mfaBase32Decode($secret);
+    $current = (int) floor(($now ?? time()) / 30);
+    for ($step = $current - 1; $step <= $current + 1; $step++) {
+        if ($step < 0 || ($lastAcceptedStep !== null && $step <= $lastAcceptedStep)) continue;
+        $counter = pack('N2', ($step >> 32) & 0xffffffff, $step & 0xffffffff);
+        $hash = hash_hmac('sha1', $counter, $key, true);
+        $offset = ord($hash[19]) & 0x0f;
+        $binary = ((ord($hash[$offset]) & 0x7f) << 24)
+            | ((ord($hash[$offset + 1]) & 0xff) << 16)
+            | ((ord($hash[$offset + 2]) & 0xff) << 8)
+            | (ord($hash[$offset + 3]) & 0xff);
+        $expected = str_pad((string)($binary % 1000000), 6, '0', STR_PAD_LEFT);
+        if (hash_equals($expected, $code)) return $step;
+    }
+    return null;
+}
+
+function mfaVerifyAndConsumeTotp(int $userId, string $code): bool
+{
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare('SELECT totp_secret_enc, totp_enabled, last_totp_step FROM panel_user_mfa WHERE user_id = :id FOR UPDATE');
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        if (!$row || (int)$row['totp_enabled'] !== 1 || empty($row['totp_secret_enc'])) {
+            $db->commit();
+            return false;
+        }
+        $secret = decryptMikrotikPassword((string)$row['totp_secret_enc']);
+        $last = $row['last_totp_step'] === null ? null : (int)$row['last_totp_step'];
+        $step = mfaMatchTotpStep($secret, $code, $last);
+        if ($step === null) {
+            $db->commit();
+            return false;
+        }
+        $update = $db->prepare('UPDATE panel_user_mfa SET last_totp_step = :step WHERE user_id = :id');
+        $update->execute(['step' => $step, 'id' => $userId]);
+        $db->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+}
+
+function mfaGenerateRecoveryCodes(int $userId): array
+{
+    $codes = [];
+    for ($i = 0; $i < 10; $i++) {
+        $code = '';
+        for ($j = 0; $j < 16; $j++) $code .= (string) random_int(0, 9);
+        $codes[] = $code;
+    }
+
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $db->prepare('DELETE FROM panel_user_mfa_recovery WHERE user_id = :id')->execute(['id' => $userId]);
+        $insert = $db->prepare('INSERT INTO panel_user_mfa_recovery (user_id, code_hash) VALUES (:id, :hash)');
+        foreach ($codes as $code) {
+            $insert->execute(['id' => $userId, 'hash' => hash('sha256', $code)]);
+        }
+        $db->commit();
+        return $codes;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+}
+
+function mfaVerifyAndConsumeRecoveryCode(int $userId, string $input): bool
+{
+    $code = preg_replace('/[\\s-]+/', '', trim($input));
+    if (!preg_match('/^\\d{16}$/', $code)) return false;
+    $stmt = getPanelDB()->prepare(
+        'UPDATE panel_user_mfa_recovery SET used_at = NOW()
+         WHERE user_id = :id AND code_hash = :hash AND used_at IS NULL'
+    );
+    $stmt->execute(['id' => $userId, 'hash' => hash('sha256', $code)]);
+    return $stmt->rowCount() === 1;
+}
+
+function mfaBeginTelegramLink(int $userId, string $chatId): array
+{
+    $chatId = trim($chatId);
+    if (!preg_match('/^-?\\d{1,20}$/', $chatId)) {
+        return ['ok' => false, 'error' => 'Chat ID معتبر نیست.'];
+    }
+    $cfg = telegramBotConfig();
+    if ($cfg['token'] === '') return ['ok' => false, 'error' => 'توکن ربات تلگرام تنظیم نشده است.'];
+
+    $code = (string) random_int(100000, 999999);
+    $db = getPanelDB();
+    $db->prepare(
+        'INSERT INTO panel_user_mfa_telegram_challenges (user_id, chat_id, code_hash, expires_at, attempts)
+         VALUES (:id, :chat, :hash, DATE_ADD(NOW(), INTERVAL 5 MINUTE), 0)
+         ON DUPLICATE KEY UPDATE chat_id = VALUES(chat_id), code_hash = VALUES(code_hash),
+             expires_at = VALUES(expires_at), attempts = 0, created_at = NOW()'
+    )->execute(['id' => $userId, 'chat' => $chatId, 'hash' => hash('sha256', $code)]);
+
+    $sent = telegramSendMessage(
+        "کد اتصال حساب HD Radius: {$code}\\nاین کد تا ۵ دقیقه معتبر است. اگر شما درخواست نداده‌اید، آن را نادیده بگیرید.",
+        $cfg['token'],
+        $chatId
+    );
+    if (!$sent['ok']) {
+        $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
+        return ['ok' => false, 'error' => $sent['error']];
+    }
+    return ['ok' => true];
+}
+
+function mfaConfirmTelegramLink(int $userId, string $code): bool
+{
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare('SELECT chat_id, code_hash, expires_at, attempts FROM panel_user_mfa_telegram_challenges WHERE user_id = :id FOR UPDATE');
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        if (!$row || strtotime((string)$row['expires_at']) < time() || (int)$row['attempts'] >= 5) {
+            $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
+            $db->commit();
+            return false;
+        }
+        if (!hash_equals((string)$row['code_hash'], hash('sha256', trim($code)))) {
+            $db->prepare('UPDATE panel_user_mfa_telegram_challenges SET attempts = attempts + 1 WHERE user_id = :id')->execute(['id' => $userId]);
+            $db->commit();
+            return false;
+        }
+        $db->prepare(
+            'INSERT INTO panel_user_mfa (user_id, telegram_chat_id, telegram_enabled, telegram_verified_at)
+             VALUES (:id, :chat, 1, NOW())
+             ON DUPLICATE KEY UPDATE telegram_chat_id = VALUES(telegram_chat_id),
+                 telegram_enabled = 1, telegram_verified_at = NOW()'
+        )->execute(['id' => $userId, 'chat' => $row['chat_id']]);
+        $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
+        $db->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+}
+
+function mfaSendLoginTelegramCode(int $userId): array
+{
+    $cfg = mfaGetUserConfig($userId);
+    $bot = telegramBotConfig();
+    if (empty($cfg['telegram_enabled']) || empty($cfg['telegram_chat_id']) || $bot['token'] === '') {
+        return ['ok' => false, 'error' => 'روش تلگرام برای این حساب فعال نیست.'];
+    }
+    $code = (string) random_int(100000, 999999);
+    $_SESSION['mfa_telegram_login_hash'] = hash('sha256', $code);
+    $_SESSION['mfa_telegram_login_expires'] = time() + 120;
+    $_SESSION['mfa_telegram_login_attempts'] = 0;
+    $sent = telegramSendMessage(
+        "کد ورود HD Radius: {$code}\\nاین کد تا ۲ دقیقه معتبر است و فقط یک بار قابل استفاده است.",
+        $bot['token'],
+        (string)$cfg['telegram_chat_id']
+    );
+    if (!$sent['ok']) {
+        unset($_SESSION['mfa_telegram_login_hash'], $_SESSION['mfa_telegram_login_expires']);
+        return ['ok' => false, 'error' => $sent['error']];
+    }
+    return ['ok' => true];
+}
+
+function mfaVerifyLoginTelegramCode(string $code): bool
+{
+    if (empty($_SESSION['mfa_telegram_login_hash'])
+        || empty($_SESSION['mfa_telegram_login_expires'])
+        || time() > (int)$_SESSION['mfa_telegram_login_expires']
+        || (int)($_SESSION['mfa_telegram_login_attempts'] ?? 0) >= 5) {
+        return false;
+    }
+    $_SESSION['mfa_telegram_login_attempts'] = (int)($_SESSION['mfa_telegram_login_attempts'] ?? 0) + 1;
+    $valid = hash_equals((string)$_SESSION['mfa_telegram_login_hash'], hash('sha256', trim($code)));
+    if ($valid) {
+        unset($_SESSION['mfa_telegram_login_hash'], $_SESSION['mfa_telegram_login_expires'], $_SESSION['mfa_telegram_login_attempts']);
+    }
+    return $valid;
+}
