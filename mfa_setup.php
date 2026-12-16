@@ -96,6 +96,7 @@ $secret = (string)($_SESSION['mfa_pending_totp_secret'] ?? '');
 <p>در برنامه Google Authenticator گزینه واردکردن کلید تنظیم را انتخاب و اطلاعات زیر را ثبت کنید:</p>
 <div class="form-group"><label class="form-label">نام حساب</label><input class="form-control" readonly value="<?php echo e(APP_NAME . ':' . ($_SESSION['mfa_pending_username'] ?? '')); ?>"></div>
 <div class="form-group"><label class="form-label">کلید محرمانه (Secret Key)</label><input class="form-control" readonly value="<?php echo e($secret); ?>" onclick="this.select()"></div>
+<p><a href="<?php echo e(mfaTotpProvisioningUri((string)($_SESSION['mfa_pending_username'] ?? ''), $secret)); ?>">باز کردن تنظیمات در Google Authenticator (در صورت پشتیبانی دستگاه)</a></p>
 <p class="form-hint">نوع کلید: Time-based (TOTP)، طول کد: ۶ رقم، بازه: ۳۰ ثانیه.</p>
 <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">کد شش‌رقمی برنامه</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی</button></form>
 <?php endif; ?>
