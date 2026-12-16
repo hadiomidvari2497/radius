@@ -10,6 +10,30 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/mikrotik_api.php';
 require_once __DIR__ . '/telegram_alerts.php';
 
+function mfaEncryptionKey(): string
+{
+    return hash_hkdf('sha256', mikrotikCredentialKey(), 32, 'HD Radius panel MFA TOTP secret v1');
+}
+
+function mfaEncryptTotpSecret(string $secret): string
+{
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($secret, 'aes-256-gcm', mfaEncryptionKey(), OPENSSL_RAW_DATA, $iv, $tag);
+    if ($cipher === false) throw new RuntimeException('MFA secret encryption failed.');
+    return base64_encode($iv . $tag . $cipher);
+}
+
+function mfaDecryptTotpSecret(string $encoded): string
+{
+    $raw = base64_decode($encoded, true);
+    if ($raw === false || strlen($raw) < 29) throw new RuntimeException('Stored MFA secret is invalid.');
+    $plain = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', mfaEncryptionKey(), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16));
+    if ($plain === false) throw new RuntimeException('MFA secret decryption failed.');
+    return $plain;
+}
+
+
 
 function mfaLoginAttemptAllowed(int $userId): bool
 {
@@ -133,7 +157,7 @@ function mfaVerifyAndConsumeTotp(int $userId, string $code): bool
             $db->commit();
             return false;
         }
-        $secret = decryptMikrotikPassword((string)$row['totp_secret_enc']);
+        $secret = mfaDecryptTotpSecret((string)$row['totp_secret_enc']);
         $last = $row['last_totp_step'] === null ? null : (int)$row['last_totp_step'];
         $step = mfaMatchTotpStep($secret, $code, $last);
         if ($step === null) {
@@ -239,7 +263,7 @@ function mfaConfirmTelegramLink(int $userId, string $code): bool
             'INSERT INTO panel_user_mfa (user_id, telegram_chat_id, telegram_enabled, telegram_verified_at)
              VALUES (:id, :chat, 1, NOW())
              ON DUPLICATE KEY UPDATE telegram_chat_id = VALUES(telegram_chat_id),
-                 telegram_enabled = 1, telegram_verified_at = NOW()'
+                 telegram_enabled = 1, telegram_verified_at = NOW(), enrolled_at = COALESCE(enrolled_at, NOW())'
         )->execute(['id' => $userId, 'chat' => $row['chat_id']]);
         $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
         $db->commit();
@@ -359,7 +383,7 @@ function mfaEnableTotpSecret(int $userId, string $secret, int $acceptedStep): vo
              enrolled_at = COALESCE(enrolled_at, NOW())'
     )->execute([
         'id' => $userId,
-        'secret' => encryptMikrotikPassword($secret),
+        'secret' => mfaEncryptTotpSecret($secret),
         'step' => $acceptedStep,
     ]);
 }
