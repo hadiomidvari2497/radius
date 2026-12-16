@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['mfa_setup_totp_secret'] = mfaGenerateTotpSecret();
                 $notice = 'کلید اختصاصی تولید شد. آن را در Google Authenticator به‌صورت دستی وارد کنید.';
             } elseif ($action === 'confirm_totp') {
+                $hadPrimaryBefore = mfaHasPrimary(mfaGetUserConfig($userId));
                 $secret = (string)($_SESSION['mfa_setup_totp_secret'] ?? '');
                 $step = $secret !== '' ? mfaMatchTotpStep($secret, (string)($_POST['code'] ?? '')) : null;
                 if ($step === null) {
@@ -54,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     )->execute(['id' => $userId, 'secret' => $encrypted, 'step' => $step]);
                     unset($_SESSION['mfa_setup_totp_secret']);
                     $config = mfaGetUserConfig($userId);
-                    if (!mfaHasPrimary($config)) {
+                    if (!$hadPrimaryBefore) {
                         $codes = mfaGenerateRecoveryCodes($userId);
                         $_SESSION['mfa_recovery_codes_display'] = $codes;
                     }
@@ -70,12 +71,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$result['ok']) $error = (string)$result['error'];
                 else $notice = 'کد اتصال به تلگرام ارسال شد؛ آن را در کادر زیر وارد کنید.';
             } elseif ($action === 'confirm_telegram') {
+                $hadPrimaryBefore = mfaHasPrimary(mfaGetUserConfig($userId));
                 if (!mfaConfirmTelegramLink($userId, (string)($_POST['code'] ?? ''))) {
                     $error = 'کد اتصال تلگرام معتبر نیست یا منقضی شده است.';
                 } else {
                     $config = mfaGetUserConfig($userId);
                     getPanelDB()->prepare('UPDATE panel_user_mfa SET enrolled_at = COALESCE(enrolled_at, NOW()) WHERE user_id = :id')->execute(['id' => $userId]);
-                    if (!mfaHasPrimary($config)) {
+                    if (!$hadPrimaryBefore) {
                         $_SESSION['mfa_recovery_codes_display'] = mfaGenerateRecoveryCodes($userId);
                     }
                     if (empty($_SESSION['mfa_verified'])) mfaFinishLogin($user);
@@ -201,6 +203,7 @@ $stagedSecret = (string)($_SESSION['mfa_setup_totp_secret'] ?? '');
 <?php else: ?>
 <p>در Google Authenticator گزینه افزودن حساب را انتخاب و کلید زیر را به‌صورت دستی وارد کنید:</p>
 <code class="mfa-secret"><?php echo e($stagedSecret); ?></code>
+<p><a href="<?php echo e(mfaTotpProvisioningUri((string)$user['username'], $stagedSecret)); ?>">باز کردن در برنامه Authenticator (در صورت پشتیبانی دستگاه)</a></p>
 <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">کد ۶ رقمی برنامه</label><input class="form-control mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی Google Authenticator</button></form>
 <?php endif; ?>
 <h2>۲. اتصال ربات تلگرام</h2>
