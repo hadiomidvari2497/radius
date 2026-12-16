@@ -283,7 +283,6 @@ function mfaConfirmTelegramLink(int $userId, string $code): bool
         $stmt->execute(['id' => $userId]);
         $row = $stmt->fetch();
         if (!$row || (int)$row['is_valid'] !== 1 || (int)$row['attempts'] >= 5) {
-            $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
             $db->commit();
             return false;
         }
