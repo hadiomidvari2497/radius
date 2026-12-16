@@ -12,7 +12,7 @@ if (!empty($_SESSION['mfa_pending_user_id'])) {
 
 if (isLoggedIn()) {
     if (currentUser() !== null) {
-        header('Location: ' . APP_BASE_URL . (empty($_SESSION['mfa_verified']) ? '/mfa_setup.php' : '/index.php'));
+        header('Location: ' . APP_BASE_URL . '/index.php');
         exit;
     }
     logoutUser();
