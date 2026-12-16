@@ -257,36 +257,90 @@ function mfaSendLoginTelegramCode(int $userId): array
     if (empty($cfg['telegram_enabled']) || empty($cfg['telegram_chat_id']) || $bot['token'] === '') {
         return ['ok' => false, 'error' => 'روش تلگرام برای این حساب فعال نیست.'];
     }
-    $code = (string) random_int(100000, 999999);
-    $_SESSION['mfa_telegram_login_hash'] = hash('sha256', $code);
-    $_SESSION['mfa_telegram_login_expires'] = time() + 120;
-    $_SESSION['mfa_telegram_login_attempts'] = 0;
+
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $db->prepare(
+            'INSERT IGNORE INTO panel_user_mfa_telegram_login_challenges
+             (user_id, code_hash, expires_at, attempts, send_count, window_started_at)
+             VALUES (:id, :hash, DATE_SUB(NOW(), INTERVAL 1 MINUTE), 0, 0, NOW())'
+        )->execute(['id' => $userId, 'hash' => hash('sha256', random_bytes(32))]);
+        $stmt = $db->prepare(
+            'SELECT send_count, window_started_at, sent_at
+             FROM panel_user_mfa_telegram_login_challenges WHERE user_id = :id FOR UPDATE'
+        );
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        $windowExpired = strtotime((string)$row['window_started_at']) < time() - 900;
+        $sendCount = $windowExpired ? 0 : (int)$row['send_count'];
+        if (!$windowExpired && $sendCount >= 3) {
+            $db->commit();
+            return ['ok' => false, 'error' => 'حداکثر ۳ کد در ۱۵ دقیقه قابل ارسال است.'];
+        }
+        if (!$windowExpired && !empty($row['sent_at']) && strtotime((string)$row['sent_at']) > time() - 30) {
+            $db->commit();
+            return ['ok' => false, 'error' => 'برای ارسال مجدد کد، ۳۰ ثانیه صبر کنید.'];
+        }
+        $code = (string)random_int(100000, 999999);
+        $db->prepare(
+            'UPDATE panel_user_mfa_telegram_login_challenges
+             SET code_hash = :hash, expires_at = DATE_ADD(NOW(), INTERVAL 2 MINUTE),
+                 attempts = 0, send_count = :count, window_started_at = IF(:reset = 1, NOW(), window_started_at),
+                 sent_at = NOW()
+             WHERE user_id = :id'
+        )->execute([
+            'hash' => hash('sha256', $code), 'count' => $sendCount + 1,
+            'reset' => $windowExpired ? 1 : 0, 'id' => $userId,
+        ]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+
     $sent = telegramSendMessage(
-        "کد ورود HD Radius: {$code}\\nاین کد تا ۲ دقیقه معتبر است و فقط یک بار قابل استفاده است.",
+        "کد ورود HD Radius: {$code}\nاین کد تا ۲ دقیقه معتبر است و فقط یک بار قابل استفاده است.",
         $bot['token'],
         (string)$cfg['telegram_chat_id']
     );
     if (!$sent['ok']) {
-        unset($_SESSION['mfa_telegram_login_hash'], $_SESSION['mfa_telegram_login_expires']);
+        $db->prepare('UPDATE panel_user_mfa_telegram_login_challenges SET expires_at = NOW() WHERE user_id = :id')
+            ->execute(['id' => $userId]);
         return ['ok' => false, 'error' => $sent['error']];
     }
     return ['ok' => true];
 }
 
-function mfaVerifyLoginTelegramCode(string $code): bool
+function mfaVerifyLoginTelegramCode(int $userId, string $code): bool
 {
-    if (empty($_SESSION['mfa_telegram_login_hash'])
-        || empty($_SESSION['mfa_telegram_login_expires'])
-        || time() > (int)$_SESSION['mfa_telegram_login_expires']
-        || (int)($_SESSION['mfa_telegram_login_attempts'] ?? 0) >= 5) {
-        return false;
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare(
+            'SELECT code_hash, (expires_at > NOW()) AS is_valid, attempts
+             FROM panel_user_mfa_telegram_login_challenges WHERE user_id = :id FOR UPDATE'
+        );
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        if (!$row || (int)$row['is_valid'] !== 1 || (int)$row['attempts'] >= 5) {
+            $db->commit();
+            return false;
+        }
+        if (!hash_equals((string)$row['code_hash'], hash('sha256', trim($code)))) {
+            $db->prepare('UPDATE panel_user_mfa_telegram_login_challenges SET attempts = attempts + 1 WHERE user_id = :id')
+                ->execute(['id' => $userId]);
+            $db->commit();
+            return false;
+        }
+        $db->prepare('DELETE FROM panel_user_mfa_telegram_login_challenges WHERE user_id = :id')
+            ->execute(['id' => $userId]);
+        $db->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
     }
-    $_SESSION['mfa_telegram_login_attempts'] = (int)($_SESSION['mfa_telegram_login_attempts'] ?? 0) + 1;
-    $valid = hash_equals((string)$_SESSION['mfa_telegram_login_hash'], hash('sha256', trim($code)));
-    if ($valid) {
-        unset($_SESSION['mfa_telegram_login_hash'], $_SESSION['mfa_telegram_login_expires'], $_SESSION['mfa_telegram_login_attempts']);
-    }
-    return $valid;
 }
 
 
@@ -324,7 +378,7 @@ function mfaVerifyAndConsumeLoginFactor(int $userId, string $method, string $cod
     if ($method === 'totp') {
         $valid = mfaVerifyAndConsumeTotp($userId, $code);
     } elseif ($method === 'telegram') {
-        $valid = mfaVerifyLoginTelegramCode($code);
+        $valid = mfaVerifyLoginTelegramCode($userId, $code);
     } elseif ($method === 'recovery') {
         $valid = mfaVerifyAndConsumeRecoveryCode($userId, $code);
     }
