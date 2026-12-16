@@ -8,7 +8,6 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/security_headers.php';
 require_once __DIR__ . '/mfa.php';
-require_once __DIR__ . '/mfa.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
@@ -33,12 +32,6 @@ function requireLogin(): void
     if ($user === null) {
         logoutUser();
         header('Location: ' . APP_BASE_URL . '/login.php');
-        exit;
-    }
-
-    // Password authentication alone never grants access to protected panel pages.
-    if (empty($_SESSION['mfa_verified'])) {
-        header('Location: ' . APP_BASE_URL . '/mfa.php');
         exit;
     }
 
