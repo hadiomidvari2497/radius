@@ -12,7 +12,7 @@ $checks = [
         'recovery codes hashed' => "hash('sha256', \$code)",
         'recovery codes consumed once' => 'used_at IS NULL',
         'Telegram login challenge expires' => 'INTERVAL 2 MINUTE',
-        'Telegram resend cooldown' => 'time() - 30',
+        'Telegram resend cooldown' => 'INTERVAL 30 SECOND',
         'TOTP replay state' => 'last_totp_step',
     ],
     'mfa_verify.php' => [
