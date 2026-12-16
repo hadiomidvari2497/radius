@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 
 if (isLoggedIn()) {
     if (currentUser() !== null) {
-        header('Location: ' . APP_BASE_URL . '/index.php');
+        header('Location: ' . APP_BASE_URL . (empty($_SESSION['mfa_verified']) ? '/mfa.php' : '/index.php'));
         exit;
     }
     logoutUser();
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($username === '' || $password === '') {
             $error = __('enter_credentials');
         } elseif (attemptLogin($username, $password)) {
-            header('Location: ' . APP_BASE_URL . '/index.php');
+            header('Location: ' . APP_BASE_URL . '/mfa.php');
             exit;
         } else {
             $error = __('invalid_credentials');
