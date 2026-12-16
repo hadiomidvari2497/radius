@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS panel_user_mfa_telegram_challenges (
     code_hash CHAR(64) NOT NULL,
     expires_at DATETIME NOT NULL,
     attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    send_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    window_started_at DATETIME NOT NULL,
+    sent_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_mfa_telegram_challenge_expiry (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
