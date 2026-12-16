@@ -112,8 +112,13 @@ require_once __DIR__ . '/../includes/layout_header.php';
         <div class="card-header"><h2 class="card-title">Google Authenticator</h2></div>
         <?php if (!empty($config['totp_enabled'])): ?>
             <p>این روش فعال است.</p>
+            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="start_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">تعویض کلید Google Authenticator</button></form>
+            <?php if ($pendingSecret !== ''): ?>
+            <div class="form-group"><label class="form-label">کلید جدید</label><input class="form-control" readonly value="<?php echo e($pendingSecret); ?>" onclick="this.select()"></div>
+            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><div class="form-group"><label class="form-label">کد شش‌رقمی برنامه جدید</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید کلید جدید</button></form>
+            <?php endif; ?>
             <?php if (!empty($config['telegram_enabled'])): ?>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">غیرفعال‌سازی Google Authenticator</button></form>
+            <form method="post"><input type="hidden" name="csrf_token" value="<?php echo e(csrfToken()); ?>"><input type="hidden" name="action" value="disable_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">غیرفعال‌سازی Google Authenticator</button></form>
             <?php endif; ?>
         <?php else: ?>
             <?php if ($pendingSecret === ''): ?>
@@ -130,6 +135,8 @@ require_once __DIR__ . '/../includes/layout_header.php';
         <div class="card-header"><h2 class="card-title">ربات تلگرام</h2></div>
         <?php if (!empty($config['telegram_enabled'])): ?>
             <p>تلگرام متصل است. Chat ID: <?php echo e((string)$config['telegram_chat_id']); ?></p>
+            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">Chat ID جدید برای تغییر اتصال</label><input class="form-control" name="chat_id" inputmode="numeric" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">ارسال کد به Chat ID جدید</button></form>
+            <form method="post" style="margin-top:12px"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">کد اتصال جدید تلگرام</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">تأیید تغییر Chat ID</button></form>
             <?php if (!empty($config['totp_enabled'])): ?>
             <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form>
             <?php endif; ?>
