@@ -13,6 +13,14 @@ if ($userId <= 0 || empty($_SESSION['mfa_pending_started']) || time() - (int)$_S
     header('Location: ' . APP_BASE_URL . '/login.php');
     exit;
 }
+
+$activeCheck = getPanelDB()->prepare('SELECT id FROM panel_users WHERE id = :id AND is_active = 1');
+$activeCheck->execute(['id' => $userId]);
+if (!$activeCheck->fetchColumn()) {
+    unset($_SESSION['mfa_pending_user_id'], $_SESSION['mfa_pending_username'], $_SESSION['mfa_pending_started']);
+    header('Location: ' . APP_BASE_URL . '/login.php');
+    exit;
+}
 $config = mfaGetUserConfig($userId);
 if (mfaHasPrimaryMethod($config)) {
     header('Location: ' . APP_BASE_URL . '/mfa_verify.php');
