@@ -406,7 +406,8 @@ function mfaVerifyLoginTelegramCode(int $userId, string $code): bool
 
 function mfaHasPrimaryMethod(array $config): bool
 {
-    return !empty($config['totp_enabled']) || !empty($config['telegram_enabled']);
+    return (!empty($config['totp_enabled']) && !empty($config['totp_secret_enc']))
+        || (!empty($config['telegram_enabled']) && !empty($config['telegram_chat_id']));
 }
 
 function mfaEnableTotpSecret(int $userId, string $secret, int $acceptedStep): void
