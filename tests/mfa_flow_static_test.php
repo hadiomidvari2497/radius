@@ -16,7 +16,7 @@ $checks = [
         'TOTP replay state' => 'last_totp_step',
     ],
     'mfa_verify.php' => [
-        'MFA completion after challenge' => 'completeMfaLogin(\$userId)',
+        'MFA completion after challenge' => 'completeMfaLogin($userId)',
         'recovery factor accepted' => "'recovery'",
     ],
     'pages/security.php' => [
