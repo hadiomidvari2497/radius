@@ -37,3 +37,15 @@ php -l includes/security_headers.php
 php -l api/rest.php
 php -l login.php
 ```
+
+
+## Mandatory multi-factor authentication
+- All interactive panel accounts must complete a second factor after password verification; pending sessions are not treated as authenticated sessions.
+- Users without an enrolled factor are routed to first-time enrollment before any protected panel page is accessible.
+- Supported factors: per-user Telegram OTP (2-minute expiry, persistent challenge storage, send cooldown/limit), RFC 6238 TOTP (six digits, 30-second step, replay-step rejection), and 10 one-time 16-digit recovery codes.
+- TOTP secrets are encrypted with AES-256-GCM using a domain-separated key derived from the existing application credential key.
+- Recovery codes are stored as SHA-256 hashes, atomically consumed once, and only shown once at generation; regenerating invalidates the previous set.
+- Failed MFA verification is rate-limited per user in the panel database; Telegram challenges have independent attempt limits.
+- MFA enrollment, method changes, recovery-code regeneration, failed MFA attempts, and successful MFA logins are written to the audit/activity log.
+- The migration `database/migrations/202612170002_mandatory_panel_mfa.sql` must be applied to `radius_panel` before deploying these PHP changes. Do not deploy the PHP changes before the migration, because MFA checks intentionally fail closed.
+- The deployment forces existing sessions to reauthenticate and enroll a factor; schedule the migration and code deployment together to avoid leaving users temporarily unable to sign in.
