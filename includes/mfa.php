@@ -184,10 +184,10 @@ function mfaConfirmTelegramLink(int $userId, string $code): bool
     $db = getPanelDB();
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare('SELECT chat_id, code_hash, expires_at, attempts FROM panel_user_mfa_telegram_challenges WHERE user_id = :id FOR UPDATE');
+        $stmt = $db->prepare('SELECT chat_id, code_hash, (expires_at > NOW()) AS is_valid, attempts FROM panel_user_mfa_telegram_challenges WHERE user_id = :id FOR UPDATE');
         $stmt->execute(['id' => $userId]);
         $row = $stmt->fetch();
-        if (!$row || strtotime((string)$row['expires_at']) < time() || (int)$row['attempts'] >= 5) {
+        if (!$row || (int)$row['is_valid'] !== 1 || (int)$row['attempts'] >= 5) {
             $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
             $db->commit();
             return false;
