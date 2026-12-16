@@ -33,11 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $error = (string)$result['error'];
         } elseif ($action === 'verify') {
             $method = (string)($_POST['method'] ?? '');
+            $_SESSION['mfa_login_method'] = $method;
             $valid = mfaVerifyAndConsumeLoginFactor($userId, $method, (string)($_POST['code'] ?? ''));
             if ($valid && completeMfaLogin($userId)) {
                 header('Location: ' . APP_BASE_URL . '/index.php');
                 exit;
             }
+            logActivity($userId, (string)($_SESSION['mfa_pending_username'] ?? ''), 'mfa_login_failed', 'panel_user', $userId, 'Failed method: ' . $method);
             $error = mfaLoginAttemptAllowed($userId)
                 ? 'کد واردشده معتبر نیست یا قبلاً استفاده شده است.'
                 : '۵ تلاش ناموفق انجام شد؛ ورود تا ۱۰ دقیقه مسدود شد.';
