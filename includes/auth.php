@@ -147,6 +147,7 @@ function completeMfaLogin(int $userId): bool
     $stmt->execute(['id' => $userId]);
     $user = $stmt->fetch();
     if (!$user) return false;
+    $verifiedMethod = (string)($_SESSION['mfa_login_method'] ?? 'enrollment');
     session_regenerate_id(true);
     unset(
         $_SESSION['mfa_pending_user_id'], $_SESSION['mfa_pending_username'],
@@ -163,7 +164,7 @@ function completeMfaLogin(int $userId): bool
     getPanelDB()->prepare('UPDATE panel_users SET last_login_at = NOW(), last_login_ip = :ip WHERE id = :id')
         ->execute(['ip' => $_SERVER['REMOTE_ADDR'] ?? '', 'id' => $userId]);
     mfaClearLoginFailures($userId);
-    logActivity($userId, (string)$user['username'], 'login_success_mfa', 'panel_user', $userId, 'Second factor verified.');
+    logActivity($userId, (string)$user['username'], 'login_success_mfa', 'panel_user', $userId, 'Second factor verified via ' . $verifiedMethod . '.');
     return true;
 }
 
@@ -217,7 +218,7 @@ function logActivity(?int $actorId, ?string $actorUsername, string $action, ?str
         'actor_id' => $actorId, 'actor_username' => $actorUsername,
         'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
         'target_type' => $targetType, 'target_id' => $targetId,
-        'result' => in_array($action, ['login_failed', 'login_locked'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
+        'result' => in_array($action, ['login_failed', 'login_locked', 'mfa_login_failed'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
         'source' => 'panel', 'details' => ['legacy_details' => $details],
         'before' => $before, 'after' => $after,
     ]);
