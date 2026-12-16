@@ -220,22 +220,55 @@ function mfaBeginTelegramLink(int $userId, string $chatId): array
     $cfg = telegramBotConfig();
     if ($cfg['token'] === '') return ['ok' => false, 'error' => 'توکن ربات تلگرام تنظیم نشده است.'];
 
-    $code = (string) random_int(100000, 999999);
     $db = getPanelDB();
-    $db->prepare(
-        'INSERT INTO panel_user_mfa_telegram_challenges (user_id, chat_id, code_hash, expires_at, attempts)
-         VALUES (:id, :chat, :hash, DATE_ADD(NOW(), INTERVAL 5 MINUTE), 0)
-         ON DUPLICATE KEY UPDATE chat_id = VALUES(chat_id), code_hash = VALUES(code_hash),
-             expires_at = VALUES(expires_at), attempts = 0, created_at = NOW()'
-    )->execute(['id' => $userId, 'chat' => $chatId, 'hash' => hash('sha256', $code)]);
+    $db->beginTransaction();
+    try {
+        $db->prepare(
+            'INSERT IGNORE INTO panel_user_mfa_telegram_challenges
+             (user_id, chat_id, code_hash, expires_at, attempts, send_count, window_started_at)
+             VALUES (:id, :chat, :hash, DATE_SUB(NOW(), INTERVAL 1 MINUTE), 0, 0, NOW())'
+        )->execute(['id' => $userId, 'chat' => '0', 'hash' => hash('sha256', random_bytes(32))]);
+        $stmt = $db->prepare(
+            'SELECT send_count, window_started_at, sent_at
+             FROM panel_user_mfa_telegram_challenges WHERE user_id = :id FOR UPDATE'
+        );
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        $windowExpired = strtotime((string)$row['window_started_at']) < time() - 900;
+        $sendCount = $windowExpired ? 0 : (int)$row['send_count'];
+        if (!$windowExpired && $sendCount >= 3) {
+            $db->commit();
+            return ['ok' => false, 'error' => 'حداکثر ۳ کد اتصال در ۱۵ دقیقه قابل ارسال است.'];
+        }
+        if (!$windowExpired && !empty($row['sent_at']) && strtotime((string)$row['sent_at']) > time() - 30) {
+            $db->commit();
+            return ['ok' => false, 'error' => 'برای ارسال مجدد کد اتصال، ۳۰ ثانیه صبر کنید.'];
+        }
+        $code = (string)random_int(100000, 999999);
+        $db->prepare(
+            'UPDATE panel_user_mfa_telegram_challenges
+             SET chat_id = :chat, code_hash = :hash, expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE),
+                 attempts = 0, send_count = :count,
+                 window_started_at = IF(:reset = 1, NOW(), window_started_at), sent_at = NOW()
+             WHERE user_id = :id'
+        )->execute([
+            'chat' => $chatId, 'hash' => hash('sha256', $code),
+            'count' => $sendCount + 1, 'reset' => $windowExpired ? 1 : 0, 'id' => $userId,
+        ]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
 
     $sent = telegramSendMessage(
-        "کد اتصال حساب HD Radius: {$code}\\nاین کد تا ۵ دقیقه معتبر است. اگر شما درخواست نداده‌اید، آن را نادیده بگیرید.",
+        "کد اتصال حساب HD Radius: {$code}\nاین کد تا ۵ دقیقه معتبر است. اگر شما درخواست نداده‌اید، آن را نادیده بگیرید.",
         $cfg['token'],
         $chatId
     );
     if (!$sent['ok']) {
-        $db->prepare('DELETE FROM panel_user_mfa_telegram_challenges WHERE user_id = :id')->execute(['id' => $userId]);
+        $db->prepare('UPDATE panel_user_mfa_telegram_challenges SET expires_at = NOW() WHERE user_id = :id')
+            ->execute(['id' => $userId]);
         return ['ok' => false, 'error' => $sent['error']];
     }
     return ['ok' => true];
