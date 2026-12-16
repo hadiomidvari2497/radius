@@ -121,7 +121,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             <?php else: ?>
             <p>کلید زیر را به‌صورت دستی در برنامه Google Authenticator وارد کنید (Time-based، شش رقم، ۳۰ ثانیه).</p>
             <div class="form-group"><label class="form-label">کلید محرمانه</label><input class="form-control" readonly value="<?php echo e($pendingSecret); ?>" onclick="this.select()"></div>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><input type="hidden" name="current_password" value="<?php echo e($_POST['current_password'] ?? ''); ?>"><div class="form-group"><label class="form-label">کد شش‌رقمی</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی</button></form>
+            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><div class="form-group"><label class="form-label">کد شش‌رقمی</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی</button></form>
             <?php endif; ?>
         <?php endif; ?>
     </div>
