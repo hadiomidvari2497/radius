@@ -64,10 +64,10 @@ $remaining = mfaRecoveryCodesRemaining($userId);
 <?php if ($error): ?><div class="alert error"><?php echo e($error); ?></div><?php endif; ?>
 <?php if ($notice): ?><div class="alert success"><?php echo e($notice); ?></div><?php endif; ?>
 <p>برای تکمیل ورود یکی از روش‌های زیر را انتخاب کنید. کدهای بازیابی باقی‌مانده: <strong><?php echo $remaining; ?></strong></p>
-<?php if (!empty($config['totp_enabled'])): ?>
+<?php if (!empty($config['totp_enabled']) && !empty($config['totp_secret_enc'])): ?>
 <form method="post" style="margin:16px 0"><?php echo csrfField(); ?><input type="hidden" name="action" value="verify"><input type="hidden" name="method" value="totp"><div class="form-group"><label class="form-label">کد Google Authenticator</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></div><button class="btn btn-primary" type="submit" style="width:100%;justify-content:center">تأیید با Google Authenticator</button></form>
 <?php endif; ?>
-<?php if (!empty($config['telegram_enabled'])): ?>
+<?php if (!empty($config['telegram_enabled']) && !empty($config['telegram_chat_id'])): ?>
 <form method="post" style="margin:16px 0"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram"><button class="btn btn-secondary" type="submit" style="width:100%;justify-content:center">ارسال کد ورود به تلگرام</button></form>
 <form method="post" style="margin:16px 0"><?php echo csrfField(); ?><input type="hidden" name="action" value="verify"><input type="hidden" name="method" value="telegram"><div class="form-group"><label class="form-label">کد تلگرام</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit" style="width:100%;justify-content:center">تأیید کد تلگرام</button></form>
 <?php endif; ?>
