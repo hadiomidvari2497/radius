@@ -1,6 +1,14 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/mfa.php';
+
+if (!empty($_SESSION['mfa_pending_user_id'])) {
+    $pendingCfg = mfaGetUserConfig((int)$_SESSION['mfa_pending_user_id']);
+    $hasPrimary = !empty($pendingCfg['totp_enabled']) || !empty($pendingCfg['telegram_enabled']);
+    header('Location: ' . APP_BASE_URL . ($hasPrimary ? '/mfa_verify.php' : '/mfa_setup.php'));
+    exit;
+}
 
 if (isLoggedIn()) {
     if (currentUser() !== null) {
