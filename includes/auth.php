@@ -7,6 +7,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/security_headers.php';
+require_once __DIR__ . '/mfa.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
@@ -31,6 +32,12 @@ function requireLogin(): void
     if ($user === null) {
         logoutUser();
         header('Location: ' . APP_BASE_URL . '/login.php');
+        exit;
+    }
+
+    // Password authentication alone never grants access to protected panel pages.
+    if (empty($_SESSION['mfa_verified'])) {
+        header('Location: ' . APP_BASE_URL . '/mfa.php');
         exit;
     }
 
@@ -129,10 +136,11 @@ function attemptLogin(string $username, string $password): bool
 
     session_regenerate_id(true);
 
-    $_SESSION['user_id']  = $user['id'];
+    $_SESSION['user_id']  = (int)$user['id'];
     $_SESSION['username'] = $user['username'];
     $_SESSION['role']     = $user['role_name'];
     $_SESSION['full_name'] = $user['full_name'];
+    $_SESSION['mfa_verified'] = false;
 
     // Rotate the pre-authentication CSRF token along with the session identifier.
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -145,7 +153,7 @@ function attemptLogin(string $username, string $password): bool
         'id' => $user['id'],
     ]);
 
-    logActivity($user['id'], $user['username'], 'login_success', 'panel_user', $user['id'], null);
+    logActivity((int)$user['id'], $user['username'], 'login_password_accepted', 'panel_user', (int)$user['id'], 'Awaiting second factor.');
 
     return true;
 }
