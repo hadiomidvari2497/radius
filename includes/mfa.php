@@ -229,18 +229,20 @@ function mfaBeginTelegramLink(int $userId, string $chatId): array
              VALUES (:id, :chat, :hash, DATE_SUB(NOW(), INTERVAL 1 MINUTE), 0, 0, NOW())'
         )->execute(['id' => $userId, 'chat' => '0', 'hash' => hash('sha256', random_bytes(32))]);
         $stmt = $db->prepare(
-            'SELECT send_count, window_started_at, sent_at
+            'SELECT send_count,
+                    (window_started_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS window_expired,
+                    (sent_at IS NOT NULL AND sent_at > DATE_SUB(NOW(), INTERVAL 30 SECOND)) AS cooldown_active
              FROM panel_user_mfa_telegram_challenges WHERE user_id = :id FOR UPDATE'
         );
         $stmt->execute(['id' => $userId]);
         $row = $stmt->fetch();
-        $windowExpired = strtotime((string)$row['window_started_at']) < time() - 900;
+        $windowExpired = (int)$row['window_expired'] === 1;
         $sendCount = $windowExpired ? 0 : (int)$row['send_count'];
         if (!$windowExpired && $sendCount >= 3) {
             $db->commit();
             return ['ok' => false, 'error' => 'حداکثر ۳ کد اتصال در ۱۵ دقیقه قابل ارسال است.'];
         }
-        if (!$windowExpired && !empty($row['sent_at']) && strtotime((string)$row['sent_at']) > time() - 30) {
+        if (!$windowExpired && (int)$row['cooldown_active'] === 1) {
             $db->commit();
             return ['ok' => false, 'error' => 'برای ارسال مجدد کد اتصال، ۳۰ ثانیه صبر کنید.'];
         }
@@ -323,18 +325,20 @@ function mfaSendLoginTelegramCode(int $userId): array
              VALUES (:id, :hash, DATE_SUB(NOW(), INTERVAL 1 MINUTE), 0, 0, NOW())'
         )->execute(['id' => $userId, 'hash' => hash('sha256', random_bytes(32))]);
         $stmt = $db->prepare(
-            'SELECT send_count, window_started_at, sent_at
+            'SELECT send_count,
+                    (window_started_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS window_expired,
+                    (sent_at IS NOT NULL AND sent_at > DATE_SUB(NOW(), INTERVAL 30 SECOND)) AS cooldown_active
              FROM panel_user_mfa_telegram_login_challenges WHERE user_id = :id FOR UPDATE'
         );
         $stmt->execute(['id' => $userId]);
         $row = $stmt->fetch();
-        $windowExpired = strtotime((string)$row['window_started_at']) < time() - 900;
+        $windowExpired = (int)$row['window_expired'] === 1;
         $sendCount = $windowExpired ? 0 : (int)$row['send_count'];
         if (!$windowExpired && $sendCount >= 3) {
             $db->commit();
             return ['ok' => false, 'error' => 'حداکثر ۳ کد در ۱۵ دقیقه قابل ارسال است.'];
         }
-        if (!$windowExpired && !empty($row['sent_at']) && strtotime((string)$row['sent_at']) > time() - 30) {
+        if (!$windowExpired && (int)$row['cooldown_active'] === 1) {
             $db->commit();
             return ['ok' => false, 'error' => 'برای ارسال مجدد کد، ۳۰ ثانیه صبر کنید.'];
         }
