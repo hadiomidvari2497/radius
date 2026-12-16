@@ -10,6 +10,44 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/mikrotik_api.php';
 require_once __DIR__ . '/telegram_alerts.php';
 
+
+function mfaLoginAttemptAllowed(int $userId): bool
+{
+    $stmt = getPanelDB()->prepare('SELECT blocked_until IS NOT NULL AND blocked_until > NOW() FROM panel_user_mfa_login_attempts WHERE user_id = :id');
+    $stmt->execute(['id' => $userId]);
+    return (int)$stmt->fetchColumn() !== 1;
+}
+
+function mfaRecordLoginFailure(int $userId): void
+{
+    $db = getPanelDB();
+    $db->beginTransaction();
+    try {
+        $db->prepare('INSERT IGNORE INTO panel_user_mfa_login_attempts (user_id, attempts, window_started_at) VALUES (:id, 0, NOW())')
+            ->execute(['id' => $userId]);
+        $stmt = $db->prepare('SELECT attempts, (window_started_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)) AS expired FROM panel_user_mfa_login_attempts WHERE user_id = :id FOR UPDATE');
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        $attempts = !empty($row['expired']) ? 1 : ((int)$row['attempts'] + 1);
+        $db->prepare(
+            'UPDATE panel_user_mfa_login_attempts
+             SET attempts = :attempts,
+                 window_started_at = IF(:expired = 1, NOW(), window_started_at),
+                 blocked_until = IF(:attempts2 >= 5, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NULL)
+             WHERE user_id = :id'
+        )->execute(['attempts' => $attempts, 'expired' => !empty($row['expired']) ? 1 : 0, 'attempts2' => $attempts, 'id' => $userId]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+}
+
+function mfaClearLoginFailures(int $userId): void
+{
+    getPanelDB()->prepare('DELETE FROM panel_user_mfa_login_attempts WHERE user_id = :id')->execute(['id' => $userId]);
+}
+
 function mfaGetUserConfig(int $userId): array
 {
     $stmt = getPanelDB()->prepare('SELECT * FROM panel_user_mfa WHERE user_id = :id');
