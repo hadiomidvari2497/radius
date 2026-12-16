@@ -288,3 +288,50 @@ function mfaVerifyLoginTelegramCode(string $code): bool
     }
     return $valid;
 }
+
+
+function mfaHasPrimaryMethod(array $config): bool
+{
+    return !empty($config['totp_enabled']) || !empty($config['telegram_enabled']);
+}
+
+function mfaEnableTotpSecret(int $userId, string $secret, int $acceptedStep): void
+{
+    getPanelDB()->prepare(
+        'INSERT INTO panel_user_mfa (user_id, totp_secret_enc, totp_enabled, last_totp_step, enrolled_at)
+         VALUES (:id, :secret, 1, :step, NOW())
+         ON DUPLICATE KEY UPDATE totp_secret_enc = VALUES(totp_secret_enc),
+             totp_enabled = 1, last_totp_step = VALUES(last_totp_step),
+             enrolled_at = COALESCE(enrolled_at, NOW())'
+    )->execute([
+        'id' => $userId,
+        'secret' => encryptMikrotikPassword($secret),
+        'step' => $acceptedStep,
+    ]);
+}
+
+function mfaRecoveryCodesRemaining(int $userId): int
+{
+    $stmt = getPanelDB()->prepare('SELECT COUNT(*) FROM panel_user_mfa_recovery WHERE user_id = :id AND used_at IS NULL');
+    $stmt->execute(['id' => $userId]);
+    return (int)$stmt->fetchColumn();
+}
+
+function mfaVerifyAndConsumeLoginFactor(int $userId, string $method, string $code): bool
+{
+    if (!mfaLoginAttemptAllowed($userId)) return false;
+    $valid = false;
+    if ($method === 'totp') {
+        $valid = mfaVerifyAndConsumeTotp($userId, $code);
+    } elseif ($method === 'telegram') {
+        $valid = mfaVerifyLoginTelegramCode($code);
+    } elseif ($method === 'recovery') {
+        $valid = mfaVerifyAndConsumeRecoveryCode($userId, $code);
+    }
+    if ($valid) {
+        mfaClearLoginFailures($userId);
+        return true;
+    }
+    mfaRecordLoginFailure($userId);
+    return false;
+}
