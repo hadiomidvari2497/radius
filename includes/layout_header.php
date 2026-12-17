@@ -185,9 +185,6 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
         </nav>
 
         <div class="sidebar-footer">
-            <a href="<?php echo APP_BASE_URL; ?>/mfa.php" class="nav-link <?php echo $currentPage === 'mfa.php' ? 'active' : ''; ?>" style="margin-bottom:8px;">
-                <span class="icon"><?php echo icon('shield-check'); ?></span> تأیید دومرحله‌ای
-            </a>
             <a href="<?php echo APP_BASE_URL; ?>/pages/profile.php" class="user-chip" style="text-decoration:none; cursor:pointer;">
                 <div class="user-avatar"><?php echo e(mb_substr($user['full_name'] ?? $user['username'], 0, 1)); ?></div>
                 <div class="user-chip-info">
