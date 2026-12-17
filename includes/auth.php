@@ -8,13 +8,14 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/security_headers.php';
 require_once __DIR__ . '/login_rate_limiter.php';
+require_once __DIR__ . '/mfa.php';
 
 /**
  * آیا کاربر لاگین کرده است؟
  */
 function isLoggedIn(): bool
 {
-    return isset($_SESSION['user_id']) && isset($_SESSION['role']);
+    return isset($_SESSION['user_id'], $_SESSION['role']) && !empty($_SESSION['mfa_verified']);
 }
 
 /**
@@ -100,8 +101,8 @@ function attemptLogin(string $username, string $password): bool
 {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
-    // The persistent limiter is shared across browser sessions and PHP workers.
-    // If its storage is unavailable, fail closed rather than silently disabling throttling.
+    // Persistent rate limiting is shared across browser sessions and PHP workers.
+    // Fail closed when the limiter cannot be checked.
     try {
         if (loginRateLimitIsBlocked($ip, $username)) {
             logActivity(null, $username, 'login_locked', 'panel_user', null, __('login_locked'));
@@ -113,8 +114,7 @@ function attemptLogin(string $username, string $password): bool
     }
 
     $stmt = getPanelDB()->prepare(
-        'SELECT pu.*, r.name AS role_name
-         FROM panel_users pu
+        'SELECT pu.*, r.name AS role_name FROM panel_users pu
          JOIN roles r ON r.id = pu.role_id
          WHERE pu.username = :username AND pu.is_active = 1'
     );
@@ -137,26 +137,47 @@ function attemptLogin(string $username, string $password): bool
         error_log('Login rate-limit cleanup failed: ' . $e->getMessage());
     }
 
+    // Password is only the first stage; do not establish an authenticated session yet.
     session_regenerate_id(true);
+    $_SESSION = [
+        'mfa_pending_user_id' => (int)$user['id'],
+        'mfa_pending_username' => (string)$user['username'],
+        'mfa_pending_started' => time(),
+        'csrf_token' => bin2hex(random_bytes(32)),
+        'mfa_verified' => false,
+    ];
+    logActivity((int)$user['id'], (string)$user['username'], 'login_password_verified', 'panel_user', (int)$user['id'], 'Password verified; second factor required.');
+    return true;
+}
 
-    $_SESSION['user_id']  = $user['id'];
-    $_SESSION['username'] = $user['username'];
-    $_SESSION['role']     = $user['role_name'];
-    $_SESSION['full_name'] = $user['full_name'];
-
-    // Rotate the pre-authentication CSRF token along with the session identifier.
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-
-    $update = getPanelDB()->prepare(
-        'UPDATE panel_users SET last_login_at = NOW(), last_login_ip = :ip WHERE id = :id'
+/** Complete the authenticated session only after a valid second factor. */
+function completeMfaLogin(int $userId): bool
+{
+    $stmt = getPanelDB()->prepare(
+        'SELECT pu.*, r.name AS role_name FROM panel_users pu
+         JOIN roles r ON r.id = pu.role_id WHERE pu.id = :id AND pu.is_active = 1'
     );
-    $update->execute([
-        'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
-        'id' => $user['id'],
-    ]);
-
-    logActivity($user['id'], $user['username'], 'login_success', 'panel_user', $user['id'], null);
-
+    $stmt->execute(['id' => $userId]);
+    $user = $stmt->fetch();
+    if (!$user) return false;
+    $verifiedMethod = (string)($_SESSION['mfa_login_method'] ?? 'enrollment');
+    session_regenerate_id(true);
+    unset(
+        $_SESSION['mfa_pending_user_id'], $_SESSION['mfa_pending_username'],
+        $_SESSION['mfa_pending_started'], $_SESSION['mfa_telegram_login_hash'],
+        $_SESSION['mfa_telegram_login_expires'], $_SESSION['mfa_telegram_login_attempts'],
+        $_SESSION['mfa_login_method'], $_SESSION['mfa_pending_totp_secret']
+    );
+    $_SESSION['user_id'] = (int)$user['id'];
+    $_SESSION['username'] = (string)$user['username'];
+    $_SESSION['role'] = (string)$user['role_name'];
+    $_SESSION['full_name'] = (string)$user['full_name'];
+    $_SESSION['mfa_verified'] = true;
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    getPanelDB()->prepare('UPDATE panel_users SET last_login_at = NOW(), last_login_ip = :ip WHERE id = :id')
+        ->execute(['ip' => $_SERVER['REMOTE_ADDR'] ?? '', 'id' => $userId]);
+    mfaClearLoginFailures($userId);
+    logActivity($userId, (string)$user['username'], 'login_success_mfa', 'panel_user', $userId, 'Second factor verified via ' . $verifiedMethod . '.');
     return true;
 }
 
@@ -210,7 +231,7 @@ function logActivity(?int $actorId, ?string $actorUsername, string $action, ?str
         'actor_id' => $actorId, 'actor_username' => $actorUsername,
         'actor_role' => $_SESSION['role'] ?? null, 'action' => $action,
         'target_type' => $targetType, 'target_id' => $targetId,
-        'result' => in_array($action, ['login_failed', 'login_locked'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
+        'result' => in_array($action, ['login_failed', 'login_locked', 'mfa_login_failed'], true) ? 'failure' : (in_array($action, ['access_denied', 'permission_denied'], true) ? 'denied' : 'success'),
         'source' => 'panel', 'details' => ['legacy_details' => $details],
         'before' => $before, 'after' => $after,
     ]);

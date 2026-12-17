@@ -1,6 +1,14 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/mfa.php';
+
+if (!empty($_SESSION['mfa_pending_user_id'])) {
+    $pendingCfg = mfaGetUserConfig((int)$_SESSION['mfa_pending_user_id']);
+    $hasPrimary = !empty($pendingCfg['totp_enabled']) || !empty($pendingCfg['telegram_enabled']);
+    header('Location: ' . APP_BASE_URL . ($hasPrimary ? '/mfa_verify.php' : '/mfa_setup.php'));
+    exit;
+}
 
 if (isLoggedIn()) {
     if (currentUser() !== null) {
@@ -25,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($username === '' || $password === '') {
             $error = __('enter_credentials');
         } elseif (attemptLogin($username, $password)) {
-            header('Location: ' . APP_BASE_URL . '/index.php');
+            header('Location: ' . APP_BASE_URL . '/mfa_setup.php');
             exit;
         } else {
             $error = __('invalid_credentials');
