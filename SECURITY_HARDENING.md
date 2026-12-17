@@ -19,7 +19,7 @@
 - The limiter uses PHP `REMOTE_ADDR`. Because the panel is behind Cloudflare, verify Nginx restores the real client IP using `CF-Connecting-IP` only from trusted Cloudflare proxy ranges; never trust a forwarding header from arbitrary clients.
 - Do not deploy the PHP change before the migration; the limiter intentionally fails closed if its table is unavailable.
 - No RADIUS tables, subscriber credentials, MikroTik configuration, or service restarts are involved.
-- CI remains manual-only until the Actions quota is restored.
+- GitHub Actions CI runs automatically on pushes to `main`/`master` and pull requests targeting those branches; manual dispatch remains available.
 - Content Security Policy remains deferred until inline scripts and styles are migrated.
 
 ## Remaining hardening work
