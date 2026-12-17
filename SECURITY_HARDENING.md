@@ -49,3 +49,6 @@ php -l login.php
 - MFA enrollment, method changes, recovery-code regeneration, failed MFA attempts, and successful MFA logins are written to the audit/activity log.
 - The migration `database/migrations/202612170002_mandatory_panel_mfa.sql` must be applied to `radius_panel` before deploying these PHP changes. Do not deploy the PHP changes before the migration, because MFA checks intentionally fail closed.
 - The deployment forces existing sessions to reauthenticate and enroll a factor; schedule the migration and code deployment together to avoid leaving users temporarily unable to sign in.
+
+## Continuous integration
+- GitHub Actions CI runs automatically on pushes to `main`/`master` and pull requests targeting those branches; manual dispatch remains available.
