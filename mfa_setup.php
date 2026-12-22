@@ -55,11 +55,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'send_telegram_link') {
-            $result = mfaBeginTelegramLink($userId, (string)($_POST['chat_id'] ?? ''));
-            if ($result['ok']) $notice = 'کد اتصال به تلگرام ارسال شد؛ کد را در همین صفحه وارد کنید.';
+            $result = mfaCreateTelegramLinkRequest($userId);
+            if ($result['ok']) { $_SESSION['mfa_telegram_link_url']=$result['url']; $notice='ربات را باز کنید و Start را بزنید؛ سپس به این صفحه برگردید.'; }
             else $error = (string)$result['error'];
         } elseif ($action === 'confirm_telegram_link') {
-            if (mfaConfirmTelegramLink($userId, (string)($_POST['code'] ?? ''))) {
+            if (mfaConfirmTelegramLink($userId)) {
                 $_SESSION['mfa_recovery_codes_once'] = mfaGenerateRecoveryCodes($userId);
                 logActivity($userId, (string)($_SESSION['mfa_pending_username'] ?? ''), 'mfa_telegram_enabled', 'panel_user', $userId, 'Telegram enrolled.');
                 if (!completeMfaLogin($userId)) {
@@ -103,9 +103,7 @@ $secret = (string)($_SESSION['mfa_pending_totp_secret'] ?? '');
 </section>
 <section style="border:1px solid var(--border);border-radius:12px;padding:16px;margin:16px 0">
 <h3>۲. ربات تلگرام</h3>
-<p>ابتدا ربات تلگرام پنل را باز کنید و مطمئن شوید امکان دریافت پیام از آن را دارید. Chat ID شخصی خودتان را وارد کنید؛ از Chat ID عمومی یا گروه استفاده نکنید.</p>
-<form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">Telegram Chat ID</label><input class="form-control" name="chat_id" inputmode="numeric" required></div><button class="btn btn-secondary" type="submit">ارسال کد اتصال</button></form>
-<form method="post" style="margin-top:12px"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">کد ارسال‌شده در تلگرام</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی تلگرام</button></form>
+<p>نیازی به واردکردن Chat ID نیست. لینک اختصاصی را بسازید، ربات را باز کنید و Start را بزنید.</p><form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><button class="btn btn-secondary" type="submit">ساخت لینک اتصال تلگرام</button></form><?php if(!empty($_SESSION['mfa_telegram_link_url'])): ?><p><a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo e($_SESSION['mfa_telegram_link_url']); ?>">باز کردن ربات و زدن Start</a></p><form method="post" style="margin-top:12px"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><button class="btn btn-primary" type="submit">بررسی اتصال و فعال‌سازی تلگرام</button></form><?php endif; ?>
 </section>
 <a href="<?php echo APP_BASE_URL; ?>/logout.php" class="btn btn-secondary" style="width:100%;justify-content:center">خروج</a>
 </div></div></body></html>

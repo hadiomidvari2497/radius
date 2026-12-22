@@ -44,11 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } elseif ($action === 'send_telegram_link') {
-            $result = mfaBeginTelegramLink($userId, (string)($_POST['chat_id'] ?? ''));
-            if ($result['ok']) $notice = 'کد اتصال به Chat ID واردشده ارسال شد.';
+            $result = mfaCreateTelegramLinkRequest($userId);
+            if ($result['ok']) { $_SESSION['mfa_telegram_link_url']=$result['url']; $notice='ربات را باز کنید و Start را بزنید؛ سپس اتصال را تأیید کنید.'; }
             else $error = (string)$result['error'];
         } elseif ($action === 'confirm_telegram_link') {
-            if (mfaConfirmTelegramLink($userId, (string)($_POST['code'] ?? ''))) {
+            if (mfaConfirmTelegramLink($userId)) {
                 if (mfaRecoveryCodesRemaining($userId) === 0) $_SESSION['mfa_recovery_codes_once'] = mfaGenerateRecoveryCodes($userId);
                 logActivity($userId, (string)$user['username'], 'mfa_telegram_enabled', 'panel_user', $userId, 'Telegram enrolled.');
                 header('Location: ' . APP_BASE_URL . '/pages/security.php' . (!empty($_SESSION['mfa_recovery_codes_once']) ? '?show_recovery=1' : ''));
@@ -133,16 +133,14 @@ require_once __DIR__ . '/../includes/layout_header.php';
 
     <div class="card" style="margin-bottom:20px">
         <div class="card-header"><h2 class="card-title">ربات تلگرام</h2></div>
-        <?php if (!empty($config['telegram_enabled'])): ?>
-            <p>تلگرام متصل است. Chat ID: <?php echo e((string)$config['telegram_chat_id']); ?></p>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">Chat ID جدید برای تغییر اتصال</label><input class="form-control" name="chat_id" inputmode="numeric" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">ارسال کد به Chat ID جدید</button></form>
-            <form method="post" style="margin-top:12px"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">کد اتصال جدید تلگرام</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">تأیید تغییر Chat ID</button></form>
-            <?php if (!empty($config['totp_enabled'])): ?>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form>
-            <?php endif; ?>
-        <?php else: ?>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">Telegram Chat ID شخصی</label><input class="form-control" name="chat_id" inputmode="numeric" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">ارسال کد اتصال</button></form>
-            <form method="post" style="margin-top:12px"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">کد شش‌رقمی تلگرام</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">تأیید اتصال تلگرام</button></form>
+        <?php if (!empty($config['telegram_enabled'])): ?><p>تلگرام متصل است؛ شناسه عددی حساب خودکار ثبت شده است.</p><?php endif; ?>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit"><?php echo !empty($config['telegram_enabled']) ? 'اتصال حساب تلگرام دیگر' : 'ساخت لینک اتصال تلگرام'; ?></button></form>
+        <?php if (!empty($_SESSION['mfa_telegram_link_url'])): ?>
+        <p><a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo e($_SESSION['mfa_telegram_link_url']); ?>">باز کردن ربات و زدن Start</a></p>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">بررسی و تأیید اتصال</button></form>
+        <?php endif; ?>
+        <?php if (!empty($config['telegram_enabled']) && !empty($config['totp_enabled'])): ?>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form>
         <?php endif; ?>
     </div>
 
