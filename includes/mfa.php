@@ -42,6 +42,26 @@ function mfaLoginAttemptAllowed(int $userId): bool
     return (int)$stmt->fetchColumn() !== 1;
 }
 
+/** Read-only throttle snapshot used to inform the verification screen. */
+function mfaLoginThrottleState(int $userId): array
+{
+    $stmt = getPanelDB()->prepare(
+        'SELECT attempts,
+                (window_started_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)) AS expired,
+                GREATEST(COALESCE(TIMESTAMPDIFF(SECOND, NOW(), blocked_until), 0), 0) AS blocked_seconds
+         FROM panel_user_mfa_login_attempts WHERE user_id = :id'
+    );
+    $stmt->execute(['id' => $userId]);
+    $row = $stmt->fetch();
+    $attempts = ($row && empty($row['expired'])) ? (int)$row['attempts'] : 0;
+
+    return [
+        'blocked_seconds' => $row ? (int)$row['blocked_seconds'] : 0,
+        'attempts' => $attempts,
+        'attempts_left' => max(1, 5 - $attempts),
+    ];
+}
+
 function mfaRecordLoginFailure(int $userId): void
 {
     $db = getPanelDB();
