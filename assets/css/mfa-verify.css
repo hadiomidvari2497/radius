@@ -140,8 +140,7 @@ html:not(.js) .mfa-panel + .mfa-panel { margin-top: 28px; }
 .js .mfa-otp input:disabled + .mfa-cells { opacity: .4; }
 .mfa-page button:focus-visible, .mfa-page a:focus-visible { outline: 2px solid var(--mfa-challenge); outline-offset: 2px; }
 .mfa-clock { font-family: 'JetBrains Mono', Consolas, monospace; unicode-bidi: isolate; }
-.mfa-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--mfa-line); color: var(--mfa-dim); font-size: .83rem; }
-.mfa-foot .is-low { color: #fbbf24; }
+.mfa-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--mfa-line); color: var(--mfa-dim); font-size: .83rem; }
 .mfa-foot a { color: var(--mfa-ink); }
 
 @media (max-width: 720px) {

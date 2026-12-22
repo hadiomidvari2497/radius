@@ -235,7 +235,6 @@ $asset = static function (string $path): string {
         <?php endif; ?>
 
         <footer class="mfa-foot">
-            <span class="<?php echo $remaining <= 3 ? 'is-low' : ''; ?>">کدهای بازیابی باقی‌مانده: <b><?php echo (int)$remaining; ?></b></span>
             <a href="<?php echo APP_BASE_URL; ?>/logout.php">لغو و خروج</a>
         </footer>
     </section>
