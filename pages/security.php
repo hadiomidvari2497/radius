@@ -132,14 +132,20 @@ require_once __DIR__ . '/../includes/layout_header.php';
     </div>
 
     <div class="card" style="margin-bottom:20px">
-        <div class="card" style="margin-bottom:20px"><div class="card-header"><h2 class="card-title">ربات تلگرام</h2></div>
-<?php if(!empty($config['telegram_enabled'])): ?><p>تلگرام متصل است؛ شناسه عددی حساب خودکار ثبت شده است.</p><?php endif; ?>
-<form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit"><?php echo !empty($config['telegram_enabled'])?'اتصال حساب تلگرام دیگر':'ساخت لینک اتصال تلگرام'; ?></button></form>
-<?php if(!empty($_SESSION['mfa_telegram_link_url'])): ?><p><a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo e($_SESSION['mfa_telegram_link_url']); ?>">باز کردن ربات و زدن Start</a></p><form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">بررسی و تأیید اتصال</button></form><?php endif; ?>
-<?php if(!empty($config['telegram_enabled'])&&!empty($config['totp_enabled'])): ?><form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form><?php endif; ?>
+        <div class="card-header"><h2 class="card-title">ربات تلگرام</h2></div>
+        <?php if (!empty($config['telegram_enabled'])): ?><p>تلگرام متصل است؛ شناسه عددی حساب خودکار ثبت شده است.</p><?php endif; ?>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit"><?php echo !empty($config['telegram_enabled']) ? 'اتصال حساب تلگرام دیگر' : 'ساخت لینک اتصال تلگرام'; ?></button></form>
+        <?php if (!empty($_SESSION['mfa_telegram_link_url'])): ?>
+        <p><a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo e($_SESSION['mfa_telegram_link_url']); ?>">باز کردن ربات و زدن Start</a></p>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">بررسی و تأیید اتصال</button></form>
+        <?php endif; ?>
+        <?php if (!empty($config['telegram_enabled']) && !empty($config['totp_enabled'])): ?>
+        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form>
+        <?php endif; ?>
     </div>
 
-    <div class="card-header"><h2 class="card-title">کدهای بازیابی</h2></div>
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">کدهای بازیابی</h2></div>
         <p>هر کد ۱۶ رقمی فقط یک بار قابل استفاده است. تولید مجموعه جدید، تمام کدهای قبلی را باطل می‌کند.</p>
         <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="regenerate_recovery"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">تولید ۱۰ کد جدید</button></form>
     </div>
