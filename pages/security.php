@@ -91,10 +91,47 @@ require_once __DIR__ . '/../includes/layout_header.php';
     <div class="card" style="border:1px solid var(--warning);margin-bottom:20px">
         <div class="card-header"><h2 class="card-title">کدهای بازیابی اضطراری</h2></div>
         <p>این ۱۰ کد فقط همین یک بار نمایش داده می‌شوند. آن‌ها را در محل امنی ذخیره کنید. هر کد پس از یک بار استفاده باطل می‌شود.</p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
+        <div id="mfa-recovery-codes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
         <?php foreach ($oneTimeCodes as $code): ?><code style="padding:10px;background:var(--bg-secondary);border-radius:8px;text-align:center;font-size:1.05rem"><?php echo e($code); ?></code><?php endforeach; ?>
         </div>
-        <button type="button" class="btn btn-secondary" onclick="window.print()">چاپ کدها</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+            <button type="button" class="btn btn-primary" id="copy-recovery-codes">کپی همه کدها</button>
+            <button type="button" class="btn btn-secondary" onclick="window.print()">چاپ کدها</button>
+            <span id="copy-recovery-status" role="status" aria-live="polite" style="align-self:center"></span>
+        </div>
+        <script>
+        (() => {
+            const button = document.getElementById('copy-recovery-codes');
+            const status = document.getElementById('copy-recovery-status');
+            const codes = Array.from(document.querySelectorAll('#mfa-recovery-codes code'))
+                .map((item) => item.textContent.trim())
+                .filter(Boolean);
+            if (!button || !status || codes.length === 0) return;
+
+            button.addEventListener('click', async () => {
+                const text = codes.join('\n');
+                try {
+                    if (navigator.clipboard && window.isSecureContext) {
+                        await navigator.clipboard.writeText(text);
+                    } else {
+                        const field = document.createElement('textarea');
+                        field.value = text;
+                        field.setAttribute('readonly', '');
+                        field.style.position = 'fixed';
+                        field.style.opacity = '0';
+                        document.body.appendChild(field);
+                        field.select();
+                        const copied = document.execCommand('copy');
+                        field.remove();
+                        if (!copied) throw new Error('Clipboard copy failed');
+                    }
+                    status.textContent = 'هر ۱۰ کد کپی شدند.';
+                } catch (error) {
+                    status.textContent = 'کپی خودکار انجام نشد؛ کدها را دستی انتخاب کنید.';
+                }
+            });
+        })();
+        </script>
     </div>
     <?php endif; ?>
 
