@@ -63,9 +63,6 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
         </div>
 
         <nav class="sidebar-nav">
-            <a href="<?php echo APP_BASE_URL; ?>/pages/security.php" class="nav-link <?php echo $currentPage === 'security.php' ? 'active' : ''; ?>">
-                <span class="icon"><?php echo icon('shield-check'); ?></span> امنیت و تأیید دومرحله‌ای
-            </a>
             <a href="<?php echo APP_BASE_URL; ?>/index.php" class="nav-link <?php echo $currentPage === 'index.php' ? 'active' : ''; ?>">
                 <span class="icon"><?php echo icon('layout-dashboard'); ?></span> <?php echo __('dashboard'); ?>
             </a>
@@ -182,6 +179,9 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
             </a>
             <?php endif; ?>
             <?php endif; ?>
+            <a href="<?php echo APP_BASE_URL; ?>/pages/security.php" class="nav-link <?php echo $currentPage === 'security.php' ? 'active' : ''; ?>">
+                <span class="icon"><?php echo icon('shield-check'); ?></span> امنیت و تأیید دومرحله‌ای
+            </a>
         </nav>
 
         <div class="sidebar-footer">
