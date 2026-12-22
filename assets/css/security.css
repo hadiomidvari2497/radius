@@ -1,0 +1,80 @@
+/* pages/security.php — colours come from the panel theme variables (dark + light). */
+.sec-page { max-width: 1040px; margin-inline: auto; }
+.sec-page h2, .sec-page h3, .sec-page p { margin: 0; }
+.sec-page .card { margin: 0 0 18px; }
+.sec-page p, .sec-footnote { color: var(--text-secondary); }
+
+.sec-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; --tone: var(--success); }
+.sec-hero.is-fair { --tone: var(--warning); }
+.sec-hero.is-weak { --tone: var(--danger); }
+.sec-hero { border-inline-start: 4px solid var(--tone); }
+.sec-hero > div:nth-child(2) { flex: 1; min-width: 220px; }
+.sec-hero h2 { font-size: 1.25rem; }
+.sec-shield, .sec-icon { display: grid; place-items: center; flex: none; border-radius: var(--radius-md); }
+.sec-shield { width: 60px; height: 60px; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.sec-shield svg { width: 30px; height: 30px; }
+.sec-score { text-align: center; }
+.sec-score b { display: block; font-size: 1.5rem; }
+.sec-score small { color: var(--text-secondary); }
+.sec-score span { display: flex; gap: 4px; margin-top: 6px; }
+.sec-score i, .sec-meter i { flex: 1; height: 7px; min-width: 24px; border-radius: 4px; background: var(--glass-border-strong); }
+.sec-score i.on { background: var(--tone); }
+
+.sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 18px; align-items: start; margin-bottom: 18px; }
+.sec-grid .card { margin: 0; }
+.sec-method { min-width: 0; }
+.sec-method > header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.sec-method h3 { flex: 1; font-size: 1.05rem; }
+.sec-icon { width: 42px; height: 42px; color: #fff; background: var(--gradient-primary); }
+.sec-badge { padding: 3px 12px; border-radius: 99px; font-size: .78rem; border: 1px solid var(--glass-border-strong); color: var(--text-secondary); }
+.sec-badge.is-on { color: var(--success); border-color: currentColor; }
+.sec-badge.is-on::before { content: '● '; font-size: .6rem; }
+
+.sec-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.sec-action summary { list-style: none; cursor: pointer; padding: 8px 16px; border-radius: var(--radius-md); border: 1px solid var(--glass-border-strong); font-weight: 600; font-size: .88rem; }
+.sec-action summary::-webkit-details-marker { display: none; }
+.sec-action summary:hover, .sec-action[open] summary { border-color: var(--accent-1); }
+.sec-action.is-danger summary { color: var(--danger); }
+.sec-action summary:focus-visible, .sec-password button:focus-visible { outline: 2px solid var(--accent-1); outline-offset: 2px; }
+.sec-action[open] { flex-basis: 100%; }
+.sec-action[open] summary { display: inline-block; }
+.sec-action form { margin-top: 10px; padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--glass-border); background: var(--gradient-card); }
+.sec-action .sec-note { margin-bottom: 10px; color: var(--warning); font-size: .85rem; }
+.sec-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sec-row > .form-control, .sec-password { flex: 1 1 200px; min-width: 0; }
+.sec-steps .sec-row > .sec-secret { flex-basis: 100%; }
+.sec-password { position: relative; }
+.sec-password input { padding-left: 64px; padding-right: 64px; }
+.sec-password button { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: .78rem; cursor: pointer; }
+
+.sec-steps { list-style: none; counter-reset: step; margin: 18px 0 12px; padding: 0; }
+.sec-steps li { counter-increment: step; position: relative; padding-inline-start: 40px; margin-bottom: 20px; }
+.sec-steps li::before { content: counter(step, persian); position: absolute; inset-inline-start: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--accent-1); color: var(--accent-1); font-weight: 700; }
+.sec-steps strong { display: block; margin-bottom: 10px; }
+.sec-steps .form-label { margin-top: 12px; }
+.sec-steps form .btn { margin-top: 14px; width: 100%; }
+.sec-qr { width: 200px; padding: 12px; border-radius: var(--radius-md); background: #fff; }
+.sec-qr svg { display: block; width: 100%; height: auto; }
+.sec-secret, .sec-code { font-family: var(--font-mono); text-align: center; }
+.sec-secret.form-control { font-size: .82rem; padding-inline: 8px; }
+.sec-code { font-size: 1.5rem; letter-spacing: .5em; }
+.sec-footnote { font-size: .83rem; margin-bottom: 18px !important; }
+
+.sec-count { color: var(--text-secondary); font-size: .9rem; }
+.sec-count b { color: var(--text-primary); }
+.sec-meter { display: flex; gap: 4px; margin: 4px 0 10px; }
+.sec-meter i { min-width: 0; }
+.sec-meter i.on { background: var(--success); }
+.sec-recovery.is-low .sec-meter i.on { background: var(--warning); }
+
+.sec-page .sec-codes { border: 2px solid var(--warning); }
+.sec-codes h2 { font-size: 1.15rem; }
+.sec-codes ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 8px; margin: 16px 0; padding: 0; list-style-position: inside; }
+.sec-codes li { padding: 10px; border-radius: var(--radius-sm); border: 1px dashed var(--glass-border-strong); color: var(--text-muted); }
+.sec-codes code { font-family: var(--font-mono); font-size: 1.05rem; color: var(--text-primary); user-select: all; }
+
+@media print {
+    body:has(.sec-codes) * { visibility: hidden; }
+    body:has(.sec-codes) .sec-codes, body:has(.sec-codes) .sec-codes :is(h2, ol, li, code) { visibility: visible; color: #000; }
+    body:has(.sec-codes) .sec-codes { position: fixed; inset: 0 0 auto; border: 0; box-shadow: none; backdrop-filter: none; }
+}

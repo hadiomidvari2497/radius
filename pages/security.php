@@ -26,6 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (in_array($action, ['start_totp', 'confirm_totp', 'send_telegram_link', 'confirm_telegram_link', 'regenerate_recovery', 'disable_totp', 'disable_telegram'], true) && !$passwordOk) {
             $error = 'برای تغییر تنظیمات امنیتی، رمز عبور فعلی را وارد کنید.';
+        } elseif ($action === 'cancel_totp') {
+            unset($_SESSION['mfa_manage_totp_secret']);
+            $pendingSecret = '';
         } elseif ($action === 'start_totp') {
             $_SESSION['mfa_manage_totp_secret'] = mfaGenerateTotpSecret();
             $pendingSecret = $_SESSION['mfa_manage_totp_secret'];
@@ -50,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'confirm_telegram_link') {
             if (mfaConfirmTelegramLink($userId)) {
                 if (mfaRecoveryCodesRemaining($userId) === 0) $_SESSION['mfa_recovery_codes_once'] = mfaGenerateRecoveryCodes($userId);
+                unset($_SESSION['mfa_telegram_link_url']);
                 logActivity($userId, (string)$user['username'], 'mfa_telegram_enabled', 'panel_user', $userId, 'Telegram enrolled.');
                 header('Location: ' . APP_BASE_URL . '/pages/security.php' . (!empty($_SESSION['mfa_recovery_codes_once']) ? '?show_recovery=1' : ''));
                 exit;
@@ -81,110 +85,167 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $config = mfaGetUserConfig($userId);
 $remaining = mfaRecoveryCodesRemaining($userId);
+$totpOn = !empty($config['totp_enabled']);
+$telegramOn = !empty($config['telegram_enabled']);
+$activeCount = (int)$totpOn + (int)$telegramOn;
+$telegramUrl = (string)($_SESSION['mfa_telegram_link_url'] ?? '');
+$failedAction = $error !== '' ? (string)($_POST['action'] ?? '') : '';
+$faNum = static fn(int $n): string => strtr((string)$n, ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹']);
+$asset = static function (string $path): string {
+    return e(APP_BASE_URL . '/' . $path . '?v=' . (int)@filemtime(__DIR__ . '/../' . $path));
+};
+
+/** یک عملیات حساس: دکمه‌ای که با باز شدن، رمز عبور فعلی را می‌پرسد. */
+$confirmAction = static function (string $action, string $label, string $submit, string $tone = '', string $note = '') use ($failedAction): void {
+    $id = 'pw-' . $action;
+    ?>
+    <details class="sec-action <?php echo $tone; ?>" name="sec-action"<?php echo $failedAction === $action ? ' open' : ''; ?>>
+        <summary><?php echo e($label); ?></summary>
+        <form method="post">
+            <?php echo csrfField(); ?>
+            <input type="hidden" name="action" value="<?php echo e($action); ?>">
+            <?php if ($note !== ''): ?><p class="sec-note"><?php echo e($note); ?></p><?php endif; ?>
+            <label class="form-label" for="<?php echo $id; ?>">برای ادامه، رمز عبور فعلی را وارد کنید</label>
+            <div class="sec-row">
+                <span class="sec-password">
+                    <input class="form-control" id="<?php echo $id; ?>" type="password" name="current_password" autocomplete="current-password" required>
+                    <button type="button" data-reveal aria-pressed="false">نمایش</button>
+                </span>
+                <button class="btn <?php echo $tone === 'is-danger' ? 'btn-danger' : 'btn-primary'; ?>" type="submit"><?php echo e($submit); ?></button>
+            </div>
+        </form>
+    </details>
+    <?php
+};
+
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
-<div class="page-container">
-    <?php if ($error): ?><div class="alert error"><?php echo e($error); ?></div><?php endif; ?>
-    <?php if ($notice): ?><div class="alert success"><?php echo e($notice); ?></div><?php endif; ?>
+<link rel="stylesheet" href="<?php echo $asset('assets/css/security.css'); ?>">
+<div class="page-container sec-page">
+    <?php if ($error): ?><div class="alert error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+    <?php if ($notice): ?><div class="alert success" role="status"><?php echo e($notice); ?></div><?php endif; ?>
 
     <?php if ($oneTimeCodes): ?>
-    <div class="card" style="border:1px solid var(--warning);margin-bottom:20px">
-        <div class="card-header"><h2 class="card-title">کدهای بازیابی اضطراری</h2></div>
-        <p>این ۱۰ کد فقط همین یک بار نمایش داده می‌شوند. آن‌ها را در محل امنی ذخیره کنید. هر کد پس از یک بار استفاده باطل می‌شود.</p>
-        <div id="mfa-recovery-codes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
-        <?php foreach ($oneTimeCodes as $code): ?><code style="padding:10px;background:var(--bg-secondary);border-radius:8px;text-align:center;font-size:1.05rem"><?php echo e($code); ?></code><?php endforeach; ?>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+    <section class="card sec-codes" id="sec-codes">
+        <h2>کدهای بازیابی خود را همین حالا ذخیره کنید</h2>
+        <p>این کدها فقط همین یک بار نمایش داده می‌شوند و هر کدام یک بار کار می‌کند.</p>
+        <ol id="mfa-recovery-codes" dir="ltr">
+            <?php foreach ($oneTimeCodes as $code): ?><li><code><?php echo e($code); ?></code></li><?php endforeach; ?>
+        </ol>
+        <div class="sec-row">
             <button type="button" class="btn btn-primary" id="copy-recovery-codes">کپی همه کدها</button>
-            <button type="button" class="btn btn-secondary" onclick="window.print()">چاپ کدها</button>
-            <span id="copy-recovery-status" role="status" aria-live="polite" style="align-self:center"></span>
+            <button type="button" class="btn btn-secondary" id="download-recovery-codes">دانلود فایل متنی</button>
+            <button type="button" class="btn btn-secondary" id="print-recovery-codes">چاپ</button>
+            <a class="btn btn-secondary" href="<?php echo APP_BASE_URL; ?>/pages/security.php">ذخیره کردم</a>
         </div>
-        <script>
-        (() => {
-            const button = document.getElementById('copy-recovery-codes');
-            const status = document.getElementById('copy-recovery-status');
-            const codes = Array.from(document.querySelectorAll('#mfa-recovery-codes code'))
-                .map((item) => item.textContent.trim())
-                .filter(Boolean);
-            if (!button || !status || codes.length === 0) return;
-
-            button.addEventListener('click', async () => {
-                const text = codes.join('\n');
-                try {
-                    if (navigator.clipboard && window.isSecureContext) {
-                        await navigator.clipboard.writeText(text);
-                    } else {
-                        const field = document.createElement('textarea');
-                        field.value = text;
-                        field.setAttribute('readonly', '');
-                        field.style.position = 'fixed';
-                        field.style.opacity = '0';
-                        document.body.appendChild(field);
-                        field.select();
-                        const copied = document.execCommand('copy');
-                        field.remove();
-                        if (!copied) throw new Error('Clipboard copy failed');
-                    }
-                    status.textContent = 'هر ۱۰ کد کپی شدند.';
-                } catch (error) {
-                    status.textContent = 'کپی خودکار انجام نشد؛ کدها را دستی انتخاب کنید.';
-                }
-            });
-        })();
-        </script>
-    </div>
+        <p id="copy-recovery-status" role="status" aria-live="polite"></p>
+    </section>
     <?php endif; ?>
 
-    <div class="card" style="margin-bottom:20px">
-        <div class="card-header"><h2 class="card-title">وضعیت روش‌های تأیید</h2></div>
-        <p>تأیید دومرحله‌ای برای تمام حساب‌ها اجباری است. حداقل یک روش اصلی باید فعال بماند.</p>
-        <ul>
-            <li>Google Authenticator: <strong><?php echo !empty($config['totp_enabled']) ? 'فعال' : 'غیرفعال'; ?></strong></li>
-            <li>ربات تلگرام: <strong><?php echo !empty($config['telegram_enabled']) ? 'فعال' : 'غیرفعال'; ?></strong></li>
-            <li>کدهای بازیابی باقی‌مانده: <strong><?php echo $remaining; ?> از ۱۰</strong></li>
-        </ul>
-    </div>
+    <section class="card sec-hero <?php echo $activeCount === 2 ? 'is-strong' : ($activeCount === 1 ? 'is-fair' : 'is-weak'); ?>">
+        <span class="sec-shield"><?php echo icon('shield'); ?></span>
+        <div>
+            <h2><?php echo $activeCount === 2 ? 'حساب شما با دو روش محافظت می‌شود' : ($activeCount === 1 ? 'حساب شما محافظت می‌شود' : 'روش تأیید فعالی ندارید'); ?></h2>
+            <p><?php echo $activeCount === 2 ? 'اگر به یکی دسترسی نداشته باشید، با دیگری وارد می‌شوید.' : ($activeCount === 1 ? 'یک روش دوم اضافه کنید تا در صورت از دست دادن گوشی پشت در نمانید.' : 'تأیید دومرحله‌ای اجباری است؛ یکی از روش‌های زیر را فعال کنید.'); ?></p>
+        </div>
+        <div class="sec-score">
+            <b><?php echo $faNum($activeCount); ?> از ۲</b>
+            <small>روش فعال</small>
+            <span aria-hidden="true"><i class="<?php echo $activeCount > 0 ? 'on' : ''; ?>"></i><i class="<?php echo $activeCount > 1 ? 'on' : ''; ?>"></i></span>
+        </div>
+    </section>
 
-    <div class="card" style="margin-bottom:20px">
-        <div class="card-header"><h2 class="card-title">Google Authenticator</h2></div>
-        <?php if (!empty($config['totp_enabled'])): ?>
-            <p>این روش فعال است.</p>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="start_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">تعویض کلید Google Authenticator</button></form>
+    <div class="sec-grid">
+        <section class="card sec-method">
+            <header>
+                <span class="sec-icon"><?php echo icon('smartphone'); ?></span>
+                <h3>Google Authenticator</h3>
+                <span class="sec-badge <?php echo $totpOn ? 'is-on' : ''; ?>"><?php echo $totpOn ? 'فعال' : 'غیرفعال'; ?></span>
+            </header>
+            <p>کد شش‌رقمی که هر ۳۰ ثانیه عوض می‌شود و بدون اینترنت هم کار می‌کند.</p>
+
             <?php if ($pendingSecret !== ''): ?>
-            <div class="form-group"><label class="form-label">کلید جدید</label><input class="form-control" readonly value="<?php echo e($pendingSecret); ?>" onclick="this.select()"></div>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><div class="form-group"><label class="form-label">کد شش‌رقمی برنامه جدید</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید کلید جدید</button></form>
-            <?php endif; ?>
-            <?php if (!empty($config['telegram_enabled'])): ?>
-            <form method="post"><input type="hidden" name="csrf_token" value="<?php echo e(csrfToken()); ?>"><input type="hidden" name="action" value="disable_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">غیرفعال‌سازی Google Authenticator</button></form>
-            <?php endif; ?>
-        <?php else: ?>
-            <?php if ($pendingSecret === ''): ?>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="start_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">راه‌اندازی Google Authenticator</button></form>
+                <ol class="sec-steps">
+                    <li>
+                        <strong>QR را با اپ اسکن کنید</strong>
+                        <div class="sec-qr" data-qr="<?php echo e(mfaTotpProvisioningUri((string)$user['username'], $pendingSecret)); ?>" hidden></div>
+                        <label class="form-label" for="totp-secret">یا این کلید را دستی وارد کنید</label>
+                        <div class="sec-row">
+                            <input class="form-control sec-secret" id="totp-secret" dir="ltr" readonly value="<?php echo e(trim(chunk_split($pendingSecret, 4, ' '))); ?>">
+                            <button type="button" class="btn btn-secondary" data-copy="<?php echo e($pendingSecret); ?>">کپی</button>
+                        </div>
+                    </li>
+                    <li>
+                        <strong>کد نمایش داده‌شده را تأیید کنید</strong>
+                        <form method="post">
+                            <?php echo csrfField(); ?>
+                            <input type="hidden" name="action" value="confirm_totp">
+                            <label class="form-label" for="totp-code">کد شش‌رقمی</label>
+                            <input class="form-control sec-code" id="totp-code" name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required data-digits>
+                            <label class="form-label" for="totp-password">رمز عبور فعلی</label>
+                            <input class="form-control" id="totp-password" type="password" name="current_password" autocomplete="current-password" required>
+                            <button class="btn btn-primary" type="submit">تأیید و فعال‌سازی</button>
+                        </form>
+                    </li>
+                </ol>
+                <form method="post">
+                    <?php echo csrfField(); ?>
+                    <input type="hidden" name="action" value="cancel_totp">
+                    <button class="btn btn-secondary btn-sm" type="submit">انصراف</button>
+                </form>
             <?php else: ?>
-            <p>کلید زیر را به‌صورت دستی در برنامه Google Authenticator وارد کنید (Time-based، شش رقم، ۳۰ ثانیه).</p>
-            <div class="form-group"><label class="form-label">کلید محرمانه</label><input class="form-control" readonly value="<?php echo e($pendingSecret); ?>" onclick="this.select()"></div>
-            <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_totp"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><div class="form-group"><label class="form-label">کد شش‌رقمی</label><input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" type="submit">تأیید و فعال‌سازی</button></form>
+                <div class="sec-actions">
+                    <?php $confirmAction('start_totp', $totpOn ? 'تعویض کلید' : 'راه‌اندازی', 'ادامه'); ?>
+                    <?php if ($totpOn && $telegramOn) $confirmAction('disable_totp', 'غیرفعال‌سازی', 'غیرفعال کن', 'is-danger', 'پس از آن کدهای این اپ دیگر پذیرفته نمی‌شوند.'); ?>
+                </div>
             <?php endif; ?>
-        <?php endif; ?>
+        </section>
+
+        <section class="card sec-method">
+            <header>
+                <span class="sec-icon"><?php echo icon('send'); ?></span>
+                <h3>ربات تلگرام</h3>
+                <span class="sec-badge <?php echo $telegramOn ? 'is-on' : ''; ?>"><?php echo $telegramOn ? 'متصل' : 'متصل نیست'; ?></span>
+            </header>
+            <p>کد ورود با پیام ربات به حساب تلگرام شما فرستاده می‌شود.</p>
+
+            <?php if ($telegramUrl !== ''): ?>
+                <ol class="sec-steps">
+                    <li>
+                        <strong>ربات را باز کنید و Start را بزنید</strong>
+                        <a class="btn btn-primary" target="_blank" rel="noopener" href="<?php echo e($telegramUrl); ?>">باز کردن ربات</a>
+                    </li>
+                    <li>
+                        <strong>اتصال را تأیید کنید</strong>
+                        <div class="sec-actions"><?php $confirmAction('confirm_telegram_link', 'بررسی اتصال', 'تأیید اتصال'); ?></div>
+                    </li>
+                </ol>
+            <?php endif; ?>
+
+            <div class="sec-actions">
+                <?php $confirmAction('send_telegram_link', $telegramUrl !== '' ? 'ساخت لینک تازه' : ($telegramOn ? 'اتصال حساب دیگر' : 'اتصال تلگرام'), 'ساخت لینک'); ?>
+                <?php if ($telegramOn && $totpOn) $confirmAction('disable_telegram', 'قطع اتصال', 'قطع کن', 'is-danger', 'دیگر کدی به این حساب تلگرام فرستاده نمی‌شود.'); ?>
+            </div>
+        </section>
     </div>
 
-    <div class="card" style="margin-bottom:20px">
-        <div class="card-header"><h2 class="card-title">ربات تلگرام</h2></div>
-        <?php if (!empty($config['telegram_enabled'])): ?><p>تلگرام متصل است؛ شناسه عددی حساب خودکار ثبت شده است.</p><?php endif; ?>
-        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="send_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit"><?php echo !empty($config['telegram_enabled']) ? 'اتصال حساب تلگرام دیگر' : 'ساخت لینک اتصال تلگرام'; ?></button></form>
-        <?php if (!empty($_SESSION['mfa_telegram_link_url'])): ?>
-        <p><a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo e($_SESSION['mfa_telegram_link_url']); ?>">باز کردن ربات و زدن Start</a></p>
-        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="confirm_telegram_link"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-primary" type="submit">بررسی و تأیید اتصال</button></form>
-        <?php endif; ?>
-        <?php if (!empty($config['telegram_enabled']) && !empty($config['totp_enabled'])): ?>
-        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="disable_telegram"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-danger" type="submit">قطع اتصال تلگرام</button></form>
-        <?php endif; ?>
-    </div>
+    <?php if ($activeCount === 1): ?>
+        <p class="sec-footnote">تنها روش فعال را نمی‌توان غیرفعال کرد؛ ابتدا روش دیگر را راه‌اندازی کنید.</p>
+    <?php endif; ?>
 
-    <div class="card">
-        <div class="card-header"><h2 class="card-title">کدهای بازیابی</h2></div>
-        <p>هر کد ۱۶ رقمی فقط یک بار قابل استفاده است. تولید مجموعه جدید، تمام کدهای قبلی را باطل می‌کند.</p>
-        <form method="post"><?php echo csrfField(); ?><input type="hidden" name="action" value="regenerate_recovery"><div class="form-group"><label class="form-label">رمز عبور فعلی</label><input class="form-control" type="password" name="current_password" required></div><button class="btn btn-secondary" type="submit">تولید ۱۰ کد جدید</button></form>
-    </div>
+    <section class="card sec-method sec-recovery <?php echo $remaining <= 3 ? 'is-low' : ''; ?>">
+        <header>
+            <span class="sec-icon"><?php echo icon('key'); ?></span>
+            <h3>کدهای بازیابی</h3>
+            <span class="sec-count">کدهای بازیابی باقی‌مانده: <b><?php echo $faNum((int)$remaining); ?> از ۱۰</b></span>
+        </header>
+        <div class="sec-meter" aria-hidden="true"><?php for ($i = 0; $i < 10; $i++): ?><i class="<?php echo $i < $remaining ? 'on' : ''; ?>"></i><?php endfor; ?></div>
+        <p><?php echo $remaining <= 3 ? 'کدهای کمی باقی مانده است؛ مجموعه جدید بسازید.' : 'وقتی به گوشی دسترسی ندارید، با یکی از این کدها وارد شوید.'; ?></p>
+        <div class="sec-actions">
+            <?php $confirmAction('regenerate_recovery', 'تولید ۱۰ کد جدید', 'تولید کن', '', 'تمام کدهای قبلی بلافاصله باطل می‌شوند.'); ?>
+        </div>
+    </section>
 </div>
+<script src="<?php echo $asset('assets/vendor/qrcode/qrcode.js'); ?>"></script>
+<script src="<?php echo $asset('assets/js/security-page.js'); ?>"></script>
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>
