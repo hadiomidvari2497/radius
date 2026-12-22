@@ -1,4 +1,7 @@
 /* Two-factor verification screen (mfa_verify.php). Scoped under .mfa-page. */
+@font-face { font-family: 'Vazirmatn'; src: url('../fonts/vazirmatn-variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 .mfa-page {
     --mfa-ink: #f1f5f9;
     --mfa-dim: #9aa8bf;

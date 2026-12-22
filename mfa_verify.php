@@ -100,7 +100,6 @@ $asset = static function (string $path): string {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>تأیید دومرحله‌ای | <?php echo e(APP_NAME); ?></title>
     <?php require __DIR__ . '/includes/favicon_tags.php'; ?>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Vazirmatn:wght@400;500;700;800&display=swap">
     <link rel="stylesheet" href="<?php echo $asset('assets/css/style.css'); ?>">
     <link rel="stylesheet" href="<?php echo $asset('assets/css/mfa-verify.css'); ?>">
     <script>document.documentElement.classList.add('js');</script>
