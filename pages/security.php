@@ -109,7 +109,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
             if (!button || !status || codes.length === 0) return;
 
             button.addEventListener('click', async () => {
-                const text = codes.join('\\n');
+                const text = codes.join('\n');
                 try {
                     if (navigator.clipboard && window.isSecureContext) {
                         await navigator.clipboard.writeText(text);
