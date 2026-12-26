@@ -39,8 +39,8 @@ $currentTheme = $user['theme_pref'] ?? 'dark';
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/toastr/toastr-theme-override.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/sweetalert/sweetalert.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/vendor/sweetalert/sweetalert-theme-override.css">
-    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/css/style.css">
-    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/css/light-theme.css">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>/assets/css/light-theme.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/light-theme.css'); ?>">
     <script>
         window.APP_BASE_URL = <?php echo json_encode(APP_BASE_URL, JSON_UNESCAPED_UNICODE); ?>;
         window.__translations = <?php echo json_encode(loadLang(currentLang()), JSON_UNESCAPED_UNICODE); ?>;

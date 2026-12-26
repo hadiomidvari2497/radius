@@ -873,9 +873,5 @@ return [
     'mx_renew_ask' => 'Renew the plan now?',
     'mx_change_ask' => 'Apply the new plan now?',
     'mx_new_expiry' => 'New expiry:',
-    'mx_search_plan' => 'Search plans…',
-    'mx_clone' => 'Duplicate',
-    'mx_copy_suffix' => '(copy)',
-    'mx_plan_in_use' => '(:n accounts use this plan.)',
     'side_operations_desc' => 'Reset usage without changing dates, or remove the plan entirely (usage is reset too).',
 ];
