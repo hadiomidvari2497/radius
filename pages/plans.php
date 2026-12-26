@@ -542,7 +542,7 @@ function renderPlanForm(string $modalId, string $title, string $action, ?array $
 
                 <div class="plan-modal-footer">
                     <span><?php echo e($isFa ? 'HD Radius · مدیریت حرفه‌ای سرویس‌ها' : 'HD Radius · Service configuration'); ?></span>
-                    <button type="submit" class="btn btn-primary plan-save-btn"><?php echo $isEdit ? e(__('save_changes')) : e($planUi['create']); ?></button>
+                    <button type="submit" class="btn btn-primary plan-save-btn"><?php echo $isEdit ? e(__('save_changes')) : e(__('create_plan')); ?></button>
                 </div>
             </form>
         </div>
