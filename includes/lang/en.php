@@ -867,4 +867,11 @@ return [
     'acx_delete' => 'Delete',
     'acx_error' => 'Could not load the list.',
     'acx_retry' => 'Retry',
+
+    'mx_lifetime' => 'Lifetime traffic',
+    'mx_lose_days' => 'Note: renewing or changing starts now, so the remaining :n days are lost.',
+    'mx_renew_ask' => 'Renew the plan now?',
+    'mx_change_ask' => 'Apply the new plan now?',
+    'mx_new_expiry' => 'New expiry:',
+    'side_operations_desc' => 'Reset usage without changing dates, or remove the plan entirely (usage is reset too).',
 ];
