@@ -94,12 +94,15 @@ function telegramAdminMenu(string $chatId, array $user): void
 {
     $role = $user['role_name'] === 'admin' ? 'مدیر سیستم' : 'ریسلر';
     $name = $user['full_name'] ?: $user['username'];
-    telegramAdminSend($chatId, "سلام {$name} 👋\nپنل مدیریتی HD Radius\nنقش: {$role}\n\nعملیات موردنظر را انتخاب کنید:", [
-        [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 آخرین اکانت‌ها', 'callback_data' => 'adm:accounts']],
-        [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']],
-        [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']],
-        [['text' => '❔ راهنما', 'callback_data' => 'adm:help']],
-    ]);
+    $keyboard = [];
+    if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
+        $keyboard[] = [['text' => '🚀 ورود به پنل کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php']]];
+    }
+    $keyboard[] = [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 آخرین اکانت‌ها', 'callback_data' => 'adm:accounts']];
+    $keyboard[] = [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']];
+    $keyboard[] = [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']];
+    $keyboard[] = [['text' => '❔ راهنما', 'callback_data' => 'adm:help']];
+    telegramAdminSend($chatId, "سلام {$name} 👋\nپنل مدیریتی HD Radius\nنقش: {$role}\n\nعملیات موردنظر را انتخاب کنید:", $keyboard);
 }
 
 function telegramAdminStats(string $chatId, array $user): void
