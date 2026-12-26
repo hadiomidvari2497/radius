@@ -2,7 +2,15 @@
 require_once __DIR__ . '/../includes/account_helpers.php';
 
 $assignablePlans = getAssignablePlans();
-$canView = canManagePlans() || (isAdmin() && hasPermission('plans.view')) || (isReseller() && !empty($assignablePlans));
+$resellerOwnsPlans = false;
+if (isReseller()) {
+    $ownPlansStmt = getPanelDB()->prepare('SELECT 1 FROM plans WHERE owner_id = :owner_id LIMIT 1');
+    $ownPlansStmt->execute(['owner_id' => (int) $_SESSION['user_id']]);
+    $resellerOwnsPlans = (bool) $ownPlansStmt->fetchColumn();
+}
+$canView = canManagePlans()
+    || (isAdmin() && hasPermission('plans.view'))
+    || (isReseller() && (!empty($assignablePlans) || $resellerOwnsPlans));
 if (!$canView) {
     http_response_code(403);
     die(__('no_section_access'));
