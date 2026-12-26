@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/mfa.php';
 require_once __DIR__ . '/audit_log.php';
+require_once __DIR__ . '/radius_sync.php';
 
 function telegramAdminApi(string $method, array $payload): array
 {
@@ -148,6 +149,147 @@ function telegramAdminAccounts(string $chatId, array $user, string $search = '')
         [['text' => '🔎 جست‌وجو', 'callback_data' => 'adm:search'], ['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']],
     ]);
     telegramAdminAudit($user, 'telegram.accounts_listed', 'account', null, ['search_used' => $search !== '']);
+}
+
+function telegramAdminCanUsePlan(array $user, int $planId): bool
+{
+    if ($planId <= 0) return false;
+    $db = getPanelDB();
+    if (($user['role_name'] ?? '') === 'admin') {
+        $q = $db->prepare('SELECT id FROM plans WHERE id=:id AND is_active=1');
+        $q->execute(['id' => $planId]);
+    } else {
+        $q = $db->prepare(
+            "SELECT p.id FROM plans p JOIN panel_users owner ON owner.id=p.owner_id
+             JOIN roles owner_role ON owner_role.id=owner.role_id
+             WHERE p.id=:pid AND p.is_active=1 AND
+             (p.owner_id=:uid OR (owner_role.name='admin' AND EXISTS
+               (SELECT 1 FROM reseller_plan_access rpa WHERE rpa.reseller_id=:rid AND rpa.plan_id=p.id)))"
+        );
+        $q->execute(['pid' => $planId, 'uid' => (int)$user['id'], 'rid' => (int)$user['id']]);
+    }
+    return (bool)$q->fetchColumn();
+}
+
+function telegramAdminPlanKeyboard(array $user, string $purpose): array
+{
+    $db = getPanelDB();
+    if (($user['role_name'] ?? '') === 'admin') {
+        $q = $db->query('SELECT id,name,duration_days FROM plans WHERE is_active=1 ORDER BY name LIMIT 30');
+    } else {
+        $q = $db->prepare(
+            "SELECT p.id,p.name,p.duration_days FROM plans p JOIN panel_users owner ON owner.id=p.owner_id
+             JOIN roles owner_role ON owner_role.id=owner.role_id
+             WHERE p.is_active=1 AND (p.owner_id=:uid OR (owner_role.name='admin' AND EXISTS
+               (SELECT 1 FROM reseller_plan_access rpa WHERE rpa.reseller_id=:rid AND rpa.plan_id=p.id)))
+             ORDER BY p.name LIMIT 30"
+        );
+        $q->execute(['uid' => (int)$user['id'], 'rid' => (int)$user['id']]);
+    }
+    $rows = [];
+    foreach ($q->fetchAll() as $plan) {
+        $rows[] = [['text' => (string)$plan['name'] . ' (' . (int)$plan['duration_days'] . ' روز)', 'callback_data' => 'adm:' . $purpose . 'plan:' . (int)$plan['id']]];
+    }
+    if ($purpose === 'create') $rows[] = [['text' => 'بدون پلن', 'callback_data' => 'adm:createplan:0']];
+    $rows[] = [['text' => 'لغو', 'callback_data' => 'adm:menu']];
+    return $rows;
+}
+
+function telegramAdminCreateAccount(array $user, string $username, string $password, int $planId): array
+{
+    if (!preg_match('/^[a-zA-Z0-9_.\\-]{3,64}$/', $username)) return ['ok' => false, 'error' => 'فرمت نام کاربری معتبر نیست.'];
+    if (strlen($password) < 8 || strlen($password) > 128) return ['ok' => false, 'error' => 'رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد.'];
+    $db = getPanelDB();
+    $uid = (int)$user['id'];
+    $isAdmin = ($user['role_name'] ?? '') === 'admin';
+    if (!$isAdmin) {
+        $q = $db->prepare('SELECT user_quota FROM panel_users WHERE id=:id AND is_active=1');
+        $q->execute(['id' => $uid]);
+        $quota = $q->fetchColumn();
+        $count = $db->prepare('SELECT COUNT(*) FROM accounts WHERE owner_id=:id');
+        $count->execute(['id' => $uid]);
+        if ($quota !== null && (int)$count->fetchColumn() >= (int)$quota) return ['ok' => false, 'error' => 'سهمیه ساخت اکانت شما تکمیل شده است.'];
+    }
+    $check = $db->prepare('SELECT id FROM accounts WHERE username=:u');
+    $check->execute(['u' => $username]);
+    if ($check->fetchColumn()) return ['ok' => false, 'error' => 'این نام کاربری قبلاً استفاده شده است.'];
+
+    $plan = null;
+    if ($planId > 0) {
+        if (!telegramAdminCanUsePlan($user, $planId)) return ['ok' => false, 'error' => 'به این پلن دسترسی ندارید.'];
+        $q = $db->prepare('SELECT * FROM plans WHERE id=:id AND is_active=1');
+        $q->execute(['id' => $planId]);
+        $plan = $q->fetch();
+        if (!$plan) return ['ok' => false, 'error' => 'پلن انتخاب‌شده موجود نیست.'];
+    }
+    $assignedAt = $plan ? date('Y-m-d H:i:s') : null;
+    $expiresAt = ($plan && (int)$plan['duration_days'] > 0)
+        ? date('Y-m-d H:i:s', strtotime('+' . (int)$plan['duration_days'] . ' days')) : null;
+
+    try {
+        $db->beginTransaction();
+        $insert = $db->prepare(
+            'INSERT INTO accounts (username,owner_id,group_id,plan_id,full_name,mobile,note,status,plan_assigned_at,plan_expires_at)
+             VALUES (:u,:owner,NULL,:pid,"","","","active",:assigned,:expires)'
+        );
+        $insert->execute(['u' => $username, 'owner' => $uid, 'pid' => $planId > 0 ? $planId : null, 'assigned' => $assignedAt, 'expires' => $expiresAt]);
+        $accountId = (int)$db->lastInsertId();
+        if ($plan) {
+            $hist = $db->prepare(
+                'INSERT INTO account_plan_history (account_id,plan_id,plan_name_snapshot,assigned_by,expires_at,upload_limit_mb,download_limit_mb,total_limit_mb)
+                 VALUES (:aid,:pid,:name,:by,:exp,:ul,:dl,:tl)'
+            );
+            $hist->execute(['aid' => $accountId, 'pid' => $planId, 'name' => $plan['name'], 'by' => $uid, 'exp' => $expiresAt,
+                'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb']]);
+        }
+        $db->commit();
+        syncAccountToRadius($username, $password);
+        if ($plan) setSimultaneousUse($username, (int)$plan['simultaneous_use']);
+        setAccountExpiration($username, $expiresAt);
+        telegramAdminAudit($user, 'telegram.account_created', 'account', (string)$accountId, ['username' => $username, 'plan_id' => $planId ?: null]);
+        return ['ok' => true, 'id' => $accountId, 'expires_at' => $expiresAt, 'plan_name' => $plan['name'] ?? 'بدون پلن'];
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        error_log('Telegram account creation failed: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'ساخت اکانت یا همگام‌سازی RADIUS ناموفق بود؛ لاگ سرور را بررسی کنید.'];
+    }
+}
+
+function telegramAdminRenewAccount(array $user, int $accountId, int $planId): array
+{
+    $db = getPanelDB();
+    $isAdmin = ($user['role_name'] ?? '') === 'admin';
+    $q = $db->prepare('SELECT * FROM accounts WHERE id=:id' . ($isAdmin ? '' : ' AND owner_id=:uid'));
+    $q->execute($isAdmin ? ['id' => $accountId] : ['id' => $accountId, 'uid' => (int)$user['id']]);
+    $account = $q->fetch();
+    if (!$account) return ['ok' => false, 'error' => 'اکانت پیدا نشد یا اجازه دسترسی ندارید.'];
+    if (!telegramAdminCanUsePlan($user, $planId)) return ['ok' => false, 'error' => 'به پلن انتخاب‌شده دسترسی ندارید.'];
+    $q = $db->prepare('SELECT * FROM plans WHERE id=:id AND is_active=1');
+    $q->execute(['id' => $planId]);
+    $plan = $q->fetch();
+    if (!$plan) return ['ok' => false, 'error' => 'پلن معتبر نیست.'];
+    $assigned = date('Y-m-d H:i:s');
+    $expires = (int)$plan['duration_days'] > 0 ? date('Y-m-d H:i:s', strtotime('+' . (int)$plan['duration_days'] . ' days')) : null;
+    try {
+        $db->beginTransaction();
+        $db->prepare('UPDATE accounts SET plan_id=:pid,plan_assigned_at=:assigned,plan_expires_at=:expires,status="active" WHERE id=:id')
+            ->execute(['pid' => $planId, 'assigned' => $assigned, 'expires' => $expires, 'id' => $accountId]);
+        $db->prepare(
+            'INSERT INTO account_plan_history (account_id,plan_id,plan_name_snapshot,assigned_by,expires_at,upload_limit_mb,download_limit_mb,total_limit_mb,note)
+             VALUES (:aid,:pid,:name,:by,:exp,:ul,:dl,:tl,:note)'
+        )->execute(['aid' => $accountId, 'pid' => $planId, 'name' => $plan['name'], 'by' => (int)$user['id'], 'exp' => $expires,
+            'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'], 'tl' => $plan['total_limit_mb'], 'note' => 'تمدید از ربات تلگرام']);
+        $db->commit();
+        setAccountRadiusEnabled((string)$account['username'], true);
+        setSimultaneousUse((string)$account['username'], (int)$plan['simultaneous_use']);
+        setAccountExpiration((string)$account['username'], $expires);
+        telegramAdminAudit($user, 'telegram.account_renewed', 'account', (string)$accountId, ['plan_id' => $planId]);
+        return ['ok' => true, 'username' => $account['username'], 'plan_name' => $plan['name'], 'expires_at' => $expires];
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        error_log('Telegram account renewal failed: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'تمدید یا همگام‌سازی RADIUS ناموفق بود؛ لاگ سرور را بررسی کنید.'];
+    }
 }
 
 function telegramAdminHandleUpdate(array $update): void
