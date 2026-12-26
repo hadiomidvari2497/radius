@@ -10,12 +10,19 @@ $ownerFilter = ownershipFilter('a');
 // ---------------------------------------------------------------------
 // پردازش فرم‌های POST (افزودن / ویرایش / حذف / تغییر وضعیت)
 // ---------------------------------------------------------------------
+// بعد از هر عملیات، فیلترهای فعلی حفظ می‌شوند
+$query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+$self = APP_BASE_URL . '/pages/accounts.php' . ($query !== '' ? '?' . $query : '');
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('invalid_request'), 'error');
+        redirectWithMessage($self, __('invalid_request'), 'error');
     }
 
     $action = $_POST['action'] ?? '';
+
+    // شناسه‌های عملیات گروهی به‌صورت رشته‌ی جداشده با کاما ارسال می‌شوند
+    $_POST['account_ids'] = array_values(array_filter(array_map('intval', explode(',', (string) ($_POST['account_ids'] ?? '')))));
 
     // ---- افزودن اکانت جدید ----
     if ($action === 'create') {
@@ -26,22 +33,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $groupId  = !empty($_POST['group_id']) ? (int) $_POST['group_id'] : null;
         $planId   = !empty($_POST['plan_id']) ? (int) $_POST['plan_id'] : null;
         $note     = trim($_POST['note'] ?? '');
-        if ($planId && !canUsePlan($planId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
+        if ($planId && !canUsePlan($planId)) redirectWithMessage($self, __('plan_not_available'), 'error');
 
         $quota = checkUserQuota();
 
         if ($username === '' || $password === '') {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('username_password_required'), 'error');
+            redirectWithMessage($self, __('username_password_required'), 'error');
         } elseif (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('username_format'), 'error');
+            redirectWithMessage($self, __('username_format'), 'error');
         } elseif (!$quota['allowed']) {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('quota_exceeded'), 'error');
+            redirectWithMessage($self, __('quota_exceeded'), 'error');
         } else {
             try {
                 $check = $panelDb->prepare('SELECT id FROM accounts WHERE username = :u');
                 $check->execute(['u' => $username]);
                 if ($check->fetch()) {
-                    redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('username_taken'), 'error');
+                    redirectWithMessage($self, __('username_taken'), 'error');
                 }
 
                 $panelDb->beginTransaction();
@@ -103,16 +110,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // اعمال تاریخ انقضا در radcheck (attribute Expiration)
                 setAccountExpiration($username, $planExpiresAt);
 
+                $attrRows = [];
+                foreach ((array) ($_POST['radius_attr'] ?? []) as $attrId => $attrVal) {
+                    if ($attrVal !== '') {
+                        $attrRows[] = ['attribute_id' => (int) $attrId, 'attr_value' => $attrVal];
+                    }
+                }
+                if ($attrRows) {
+                    saveAccountAttributes($accountId, $attrRows);
+                }
+
                 logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_created', 'account', $accountId, __('create_account_log'), null, [
                     'username' => $username, 'full_name' => $fullName, 'group_id' => $groupId,
                     'plan_id' => $planId, 'status' => 'active', 'plan_expires_at' => $planExpiresAt,
                 ]);
 
-                redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_created'), 'success');
+                redirectWithMessage($self, __('account_created'), 'success');
             } catch (Throwable $e) {
                 if ($panelDb->inTransaction()) $panelDb->rollBack();
                 error_log('Account create failed: ' . $e->getMessage());
-                redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_create_error'), 'error');
+                redirectWithMessage($self, __('account_create_error'), 'error');
             }
         }
     }
@@ -125,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $account = $stmt->fetch();
 
         if (!$account || !canAccessAccount($account)) {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('forbidden'), 'error');
+            redirectWithMessage($self, __('forbidden'), 'error');
         }
 
         $fullName = trim($_POST['full_name'] ?? '');
@@ -134,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $note     = trim($_POST['note'] ?? '');
         $newPassword = $_POST['password'] ?? '';
         $newPlanId = !empty($_POST['plan_id']) ? (int) $_POST['plan_id'] : null;
-        if ($newPlanId && $newPlanId !== (int)$account['plan_id'] && !canUsePlan($newPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
+        if ($newPlanId && $newPlanId !== (int)$account['plan_id'] && !canUsePlan($newPlanId)) redirectWithMessage($self, __('plan_not_available'), 'error');
 
         try {
             $panelDb->beginTransaction();
@@ -222,11 +239,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $after = $afterStmt->fetch(PDO::FETCH_ASSOC) ?: [];
             $before = array_intersect_key($account, array_flip(['username', 'full_name', 'group_id', 'plan_id', 'status', 'plan_expires_at']));
             logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_updated', 'account', $accountId, __('log_edit_account', ['username' => $account['username']]), $before, $after);
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_updated'), 'success');
+            redirectWithMessage($self, __('account_updated'), 'success');
         } catch (Throwable $e) {
             if ($panelDb->inTransaction()) $panelDb->rollBack();
             error_log('Account update failed: ' . $e->getMessage());
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('update_error'), 'error');
+            redirectWithMessage($self, __('update_error'), 'error');
         }
     }
 
@@ -238,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $account = $stmt->fetch();
 
         if (!$account || !canAccessAccount($account)) {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('forbidden'), 'error');
+            redirectWithMessage($self, __('forbidden'), 'error');
         }
 
         $newStatus = $account['status'] === 'disabled' ? 'active' : 'disabled';
@@ -249,7 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_status_changed', 'account', $accountId, __('status_changed_to'),
             ['status' => $account['status']], ['status' => $newStatus]);
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_status_changed'), 'success');
+        redirectWithMessage($self, __('account_status_changed'), 'success');
     }
 
     // ---- حذف اکانت ----
@@ -260,7 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $account = $stmt->fetch();
 
         if (!$account || !canAccessAccount($account) || !canDeleteAccounts()) {
-            redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('no_delete_permission'), 'error');
+            redirectWithMessage($self, __('no_delete_permission'), 'error');
         }
 
         $panelDb->prepare('DELETE FROM accounts WHERE id = :id')->execute(['id' => $accountId]);
@@ -268,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $before = array_intersect_key($account, array_flip(['username', 'full_name', 'group_id', 'plan_id', 'status', 'plan_expires_at']));
         logActivity($_SESSION['user_id'], $_SESSION['username'], 'account_deleted', 'account', $accountId, __('log_delete_account', ['username' => $account['username']]), $before, null);
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('account_deleted'), 'success');
+        redirectWithMessage($self, __('account_deleted'), 'success');
     }
 
     // ---- عملیات گروهی (Batch Operations) ----
@@ -309,14 +326,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $counts['fail']++;
             }
         }
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php',
+        redirectWithMessage($self,
             __('bulk_renewed_msg', ['success' => $counts['success'], 'fail' => $counts['fail']]),
             $counts['fail'] ? 'warning' : 'success');
     }
 
     if ($action === 'batch_toggle' && !empty($_POST['account_ids'] ?? [])) {
         $ids = array_map('intval', $_POST['account_ids']);
-        $newStatus = $_POST['batch_status'] ?? 'active';
+        $newStatus = ($_POST['batch_status'] ?? '') === 'disabled' ? 'disabled' : 'active';
         $count = 0;
         foreach ($ids as $aid) {
             $stmt = $panelDb->prepare('SELECT * FROM accounts WHERE id = :id');
@@ -327,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setAccountRadiusEnabled($acc['username'], $newStatus === 'active');
             $count++;
         }
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('bulk_status_changed'), 'success');
+        redirectWithMessage($self, __('bulk_status_changed'), 'success');
     }
 
     if ($action === 'batch_delete' && !empty($_POST['account_ids'] ?? []) && canDeleteAccounts()) {
@@ -343,18 +360,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $count++;
         }
         logActivity($_SESSION['user_id'], $_SESSION['username'], 'accounts_batch_deleted', 'account', null, __('bulk_delete_log'));
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('bulk_deleted'), 'success');
+        redirectWithMessage($self, __('bulk_deleted'), 'success');
     }
 
     if ($action === 'batch_assign_plan' && !empty($_POST['account_ids'] ?? [])) {
         $ids = array_map('intval', $_POST['account_ids']);
         $newPlanId = !empty($_POST['batch_plan_id']) ? (int)$_POST['batch_plan_id'] : null;
-        if (!$newPlanId) { redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('no_plan_selected'), 'error'); }
+        if (!$newPlanId) { redirectWithMessage($self, __('no_plan_selected'), 'error'); }
         $planStmt = $panelDb->prepare('SELECT * FROM plans WHERE id = :id');
         $planStmt->execute(['id' => $newPlanId]);
         $plan = $planStmt->fetch();
-        if (!$plan) { redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_found'), 'error'); }
-        if (!canUsePlan($newPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('plan_not_available'), 'error');
+        if (!$plan) { redirectWithMessage($self, __('plan_not_found'), 'error'); }
+        if (!canUsePlan($newPlanId)) redirectWithMessage($self, __('plan_not_available'), 'error');
         $planExpiresAt = $plan['duration_days'] > 0 ? date('Y-m-d H:i:s', strtotime("+{$plan['duration_days']} days")) : null;
         $count = 0;
         foreach ($ids as $aid) {
@@ -381,7 +398,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($panelDb->inTransaction()) $panelDb->rollBack();
             }
         }
-        redirectWithMessage(APP_BASE_URL . '/pages/accounts.php', __('bulk_assign_plan_msg', ['plan' => $plan['name'], 'count' => $count]), 'success');
+        redirectWithMessage($self, __('bulk_assign_plan_msg', ['plan' => $plan['name'], 'count' => $count]), 'success');
     }
 }
 
@@ -393,19 +410,24 @@ $quotaInfo = checkUserQuota();
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
 
-<div class="card">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title"><?php echo __('accounts_list'); ?></h2>
-            <div class="card-subtitle">
-                <span id="account-count">...</span> <?php echo __('account_suffix'); ?>
-                <?php if (!isAdmin() && $quotaInfo['quota'] !== null): ?>
-                    &middot; <?php echo __('quota_used_of', ['used' => $quotaInfo['used'], 'quota' => $quotaInfo['quota']]); ?>
-                <?php endif; ?>
-            </div>
-        </div>
-        <div class="btn-group">
-            <?php if (isAdmin() || $quotaInfo['allowed']): ?>
+<?php
+$canCreate = isAdmin() || $quotaInfo['allowed'];
+$asset = static function (string $path): string {
+    return e(APP_BASE_URL . '/' . $path . '?v=' . (int) @filemtime(__DIR__ . '/../' . $path));
+};
+?>
+<link rel="stylesheet" href="<?php echo $asset('assets/css/accounts.css'); ?>">
+<div class="acx" id="acx" data-base="<?php echo e(APP_BASE_URL); ?>" data-admin="<?php echo isAdmin() ? '1' : '0'; ?>"
+     data-delete="<?php echo canDeleteAccounts() ? '1' : '0'; ?>" data-lang="<?php echo currentLang() === 'fa' ? 'fa-IR' : 'en-US'; ?>">
+    <div class="acx-top">
+        <p>
+            <?php if (!isAdmin() && $quotaInfo['quota'] !== null): ?>
+                <?php echo __('quota_used_of', ['used' => $quotaInfo['used'], 'quota' => $quotaInfo['quota']]); ?>
+            <?php endif; ?>
+        </p>
+        <div class="acx-row">
+            <a class="btn btn-secondary" href="<?php echo e(APP_BASE_URL); ?>/pages/bulk_create.php"><?php echo __('dx_bulk'); ?></a>
+            <?php if ($canCreate): ?>
                 <button class="btn btn-primary" data-modal-open="modal-create"><?php echo __('add_account'); ?></button>
             <?php else: ?>
                 <button class="btn btn-secondary" disabled title="<?php echo __e('quota_full'); ?>"><?php echo __('add_account'); ?></button>
@@ -413,63 +435,80 @@ require_once __DIR__ . '/../includes/layout_header.php';
         </div>
     </div>
 
-    <div class="form-row" style="margin-bottom: 18px; grid-template-columns: 2fr 1fr 1fr 1fr 1fr;">
-        <input type="text" id="filter-search" class="form-control" placeholder="<?php echo __e('search_placeholder'); ?>" oninput="onSearchInput()">
-        <select id="filter-group" class="form-control" onchange="onFilterChange()">
-            <option value=""><?php echo __('all_groups'); ?></option>
-            <?php foreach ($groups as $g): ?>
-                <option value="<?php echo $g['id']; ?>"><?php echo e($g['name']); ?></option>
-            <?php endforeach; ?>
-        </select>
-        <select id="filter-status" class="form-control" onchange="onFilterChange()">
-            <option value=""><?php echo __('all_statuses'); ?></option>
-            <option value="active"><?php echo __('active_label'); ?></option>
-            <option value="disabled"><?php echo __('disabled_label'); ?></option>
-            <option value="expired"><?php echo __('expired_label'); ?></option>
-            <option value="suspended"><?php echo __('suspended_label'); ?></option>
-        </select>
-        <select id="filter-expiry" class="form-control" onchange="onFilterChange()">
-            <option value=""><?php echo __('expiry_all'); ?></option>
-            <option value="3days"><?php echo __('in_3_days'); ?></option>
-            <option value="7days"><?php echo __('in_7_days'); ?></option>
-            <option value="expired"><?php echo __('expired_short'); ?></option>
-        </select>
-        <select id="filter-usage" class="form-control" onchange="onFilterChange()">
-            <option value=""><?php echo __('usage_all'); ?></option>
-            <option value="over50"><?php echo __('over_50'); ?></option>
-            <option value="over85"><?php echo __('over_85'); ?></option>
-            <option value="over100"><?php echo __('100_full'); ?></option>
-        </select>
+    <div class="acx-chips" role="group" aria-label="<?php echo __e('all_statuses'); ?>">
+        <?php foreach (['' => __('all_statuses'), 'active' => __('active_label'), 'suspended' => __('suspended_label'), 'expired' => __('expired_label'), 'disabled' => __('disabled_label')] as $key => $label): ?>
+            <button type="button" class="acx-chip is-<?php echo $key ?: 'all'; ?>" data-status="<?php echo $key; ?>" aria-pressed="false">
+                <span><?php echo e($label); ?></span><b data-count="<?php echo $key ?: 'all'; ?>">–</b>
+            </button>
+        <?php endforeach; ?>
     </div>
 
-    <div id="batch-actions" style="display:none; padding: 10px 16px; background: var(--bg-body); border-radius: var(--radius-md); margin-bottom: 12px; border: 1px solid var(--accent); align-items: center; gap: 10px; flex-wrap: wrap;">
-        <span style="font-weight:600; color: var(--accent);"><span id="batch-count">0</span> <?php echo __('count_selected'); ?></span>
-        <form method="POST" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="batch-form">
-            <?php echo csrfField(); ?>
-            <input type="hidden" name="account_ids" id="batch-ids-input">
-            <button type="submit" class="btn btn-success btn-sm" onclick="return confirm(__('bulk_renew_confirm'))"><?php echo __('renew_reset'); ?></button>
-
-            <select name="batch_plan_id" style="width:150px; height:30px; font-size:0.8rem; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-body);">
-                <option value=""><?php echo __('assign_plan'); ?></option>
-                <?php foreach ($plans as $pp): ?>
-                    <option value="<?php echo $pp['id']; ?>"><?php echo e($pp['name']); ?></option>
-                <?php endforeach; ?>
+    <section class="acx-panel">
+        <div class="acx-filters">
+            <input type="search" id="filter-search" class="form-control" placeholder="<?php echo __e('search_placeholder'); ?>  ( / )" aria-label="<?php echo __e('search_placeholder'); ?>">
+            <select id="filter-group" class="form-control">
+                <option value=""><?php echo __('all_groups'); ?></option>
+                <?php foreach ($groups as $g): ?><option value="<?php echo (int) $g['id']; ?>"><?php echo e($g['name']); ?></option><?php endforeach; ?>
             </select>
-            <button type="button" class="btn btn-primary btn-sm" onclick="var sel=this.form.querySelector('select[name=\"batch_plan_id\"]'); if(!sel.value){alert(__('please_select_plan'));return;} var f=document.getElementById('batch-form'); f.elements['action'].value='batch_assign_plan'; if(confirm(__('bulk_assign_confirm'))) f.submit();"><?php echo __('apply_plan'); ?></button>
+            <select id="filter-expiry" class="form-control">
+                <option value=""><?php echo __('expiry_all'); ?></option>
+                <option value="3days"><?php echo __('in_3_days'); ?></option>
+                <option value="7days"><?php echo __('in_7_days'); ?></option>
+                <option value="expired"><?php echo __('expired_short'); ?></option>
+            </select>
+            <select id="filter-usage" class="form-control">
+                <option value=""><?php echo __('usage_all'); ?></option>
+                <option value="over50"><?php echo __('over_50'); ?></option>
+                <option value="over85"><?php echo __('over_85'); ?></option>
+                <option value="over100"><?php echo __('100_full'); ?></option>
+            </select>
+            <select id="filter-sort" class="form-control">
+                <option value=""><?php echo __('acx_sort_new'); ?></option>
+                <option value="expiry"><?php echo __('acx_sort_expiry'); ?></option>
+                <option value="usage"><?php echo __('acx_sort_usage'); ?></option>
+                <option value="username"><?php echo __('acx_sort_name'); ?></option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="acx-reset" hidden><?php echo __('acx_reset'); ?></button>
+        </div>
 
-            <button type="button" class="btn btn-warning btn-sm" onclick="if(confirm(__('bulk_disable_confirm'))) { var f=document.getElementById('batch-form'); f.elements['action'].value='batch_toggle'; var s=document.createElement('input'); s.type='hidden'; s.name='batch_status'; s.value='disabled'; f.appendChild(s); f.submit(); }"><?php echo __('disable_label'); ?></button>
+        <div class="acx-head">
+            <label><input type="checkbox" id="select-all"> <?php echo __('acx_select_page'); ?></label>
+            <span id="acx-found"></span>
+        </div>
+        <ul class="acx-list" id="acx-list" aria-busy="true"><li class="acx-empty"><?php echo __('loading'); ?></li></ul>
+        <nav class="acx-pager" id="acx-pager" hidden>
+            <button type="button" class="btn btn-secondary btn-sm" data-page="-1"><?php echo __('acx_prev'); ?></button>
+            <span></span>
+            <button type="button" class="btn btn-secondary btn-sm" data-page="1"><?php echo __('acx_next'); ?></button>
+        </nav>
+    </section>
 
-            <button type="button" class="btn btn-secondary btn-sm" onclick="if(confirm(__('bulk_enable_confirm'))) { var f=document.getElementById('batch-form'); f.elements['action'].value='batch_toggle'; var s=document.createElement('input'); s.type='hidden'; s.name='batch_status'; s.value='active'; f.appendChild(s); f.submit(); }"><?php echo __('enable_label'); ?></button>
-
-            <?php if (canDeleteAccounts()): ?>
-            <button type="button" class="btn btn-danger btn-sm" onclick="if(confirm(__('bulk_delete_confirm'))) { var f=document.getElementById('batch-form'); f.elements['action'].value='batch_delete'; f.submit(); }"><?php echo __('bulk_delete'); ?></button>
-            <?php endif; ?>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="uncheckAll();" style="margin-right:auto;"><?php echo __('deselect'); ?></button>
-        </form>
+    <div class="acx-bulk" id="acx-bulk" hidden>
+        <strong><span id="batch-count">0</span> <?php echo __('count_selected'); ?></strong>
+        <button type="button" class="btn btn-success btn-sm" data-batch="batch_renew" data-ask="bulk_renew_confirm"><?php echo __('renew_reset'); ?></button>
+        <span class="acx-row">
+            <select id="acx-plan" class="form-control" aria-label="<?php echo __e('assign_plan'); ?>">
+                <option value=""><?php echo __('assign_plan'); ?></option>
+                <?php foreach ($plans as $pp): ?><option value="<?php echo (int) $pp['id']; ?>"><?php echo e($pp['name']); ?></option><?php endforeach; ?>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" data-batch="batch_assign_plan" data-ask="bulk_assign_confirm"><?php echo __('apply_plan'); ?></button>
+        </span>
+        <button type="button" class="btn btn-secondary btn-sm" data-batch="batch_toggle" data-status="active" data-ask="bulk_enable_confirm"><?php echo __('enable_label'); ?></button>
+        <button type="button" class="btn btn-warning btn-sm" data-batch="batch_toggle" data-status="disabled" data-ask="bulk_disable_confirm"><?php echo __('disable_label'); ?></button>
+        <?php if (canDeleteAccounts()): ?>
+            <button type="button" class="btn btn-danger btn-sm" data-batch="batch_delete" data-ask="bulk_delete_confirm"><?php echo __('bulk_delete'); ?></button>
+        <?php endif; ?>
+        <button type="button" class="btn btn-secondary btn-sm" id="acx-clear"><?php echo __('deselect'); ?></button>
     </div>
-    <div id="accounts-table-container">
-        <div class="empty-state"><div class="icon"><?php echo icon('users'); ?></div><?php echo __('loading'); ?></div>
-    </div>
+
+    <form method="POST" id="acx-form" hidden>
+        <?php echo csrfField(); ?>
+        <input type="hidden" name="action">
+        <input type="hidden" name="account_id">
+        <input type="hidden" name="account_ids">
+        <input type="hidden" name="batch_status">
+        <input type="hidden" name="batch_plan_id">
+    </form>
 </div>
 
 <!-- ---- Modal: ساخت اکانت جدید ---- -->
@@ -494,7 +533,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <label class="form-label"><?php echo __('username_req'); ?></label>
                 <div style="display:flex; gap:8px;">
                     <input type="text" name="username" id="create-username" class="form-control" required pattern="[a-zA-Z0-9_.\-]{3,64}" placeholder="<?php echo __e('username_example'); ?>" style="flex:1;">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateRandomUser()" title="تولید تصادفی">🎲</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-random="user" title="<?php echo __e('acx_random'); ?>">🎲</button>
                 </div>
                 <div class="form-hint"><?php echo __('username_charset'); ?></div>
             </div>
@@ -502,7 +541,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <label class="form-label"><?php echo __('password_req'); ?></label>
                 <div style="display:flex; gap:8px;">
                     <input type="text" name="password" id="create-password" class="form-control" required placeholder="<?php echo __e('internet_password'); ?>" style="flex:1;">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateRandomPass()" title="تولید تصادفی">🎲</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-random="pass" title="<?php echo __e('acx_random'); ?>">🎲</button>
                 </div>
             </div>
             <div class="form-row">
@@ -566,180 +605,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
 </div>
 
 
-<script>
-(function () {
-    const isAdminUser = <?php echo isAdmin() ? 'true' : 'false'; ?>;
-    const baseUrl = '<?php echo APP_BASE_URL; ?>';
-    const csrfToken = '<?php echo e(csrfToken()); ?>';
-
-    const statusLabels = { active: window.__t('active'), disabled: window.__t('inactive'), expired: window.__t('expired'), suspended: window.__t('suspended') };
-
-    let accountsCache = [];
-
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-
-    function renderTable(accounts) {
-        document.getElementById('account-count').textContent = accounts.length;
-        const container = document.getElementById('accounts-table-container');
-
-        if (accounts.length === 0) {
-            container.innerHTML = '<div class="empty-state"><div class="icon">' + iconUsers() + '</div>' + window.__t('no_account_found') + '</div>';
-            return;
-        }
-
-        let html = '<div class="table-wrap"><table class="data-table"><thead><tr>' +
-            window.__t('th_accounts_main') +
-            (isAdminUser ? window.__t('th_owner') : '') +
-            '<th style="width:30px;"><input type="checkbox" id="select-all" onchange="toggleSelectAll(this)" title="<?php echo __e('select_all'); ?>"></th><th>' + window.__t('actions') + '</th></tr></thead><tbody>';
-
-        accounts.forEach(function (acc) {
-            const barClass = acc.percent >= 100 ? 'danger' : (acc.percent >= 85 ? 'warning' : '');
-            let usageCell;
-            if (acc.limit_mb !== null) {
-                usageCell = '<div class="signal-bar"><div class="signal-bar-fill ' + barClass + '" style="width:' + acc.percent + '%"></div></div>' +
-                    '<div class="usage-row"><span>' + escapeHtml(acc.used_label) + '</span><span>' + escapeHtml(acc.limit_label) + '</span></div>';
-            } else {
-                usageCell = '<span class="text-muted mono">' + escapeHtml(acc.used_label) + '</span>';
-            }
-
-            html += '<tr>' +
-                '<td class="cell-mono">' + escapeHtml(acc.username) + '</td>' +
-                '<td>' + (acc.full_name ? escapeHtml(acc.full_name) : '<span class="text-muted">-</span>') +
-                    (acc.mobile ? '<br><span class="text-muted cell-mono">' + escapeHtml(acc.mobile) + '</span>' : '') + '</td>' +
-                '<td>' + (acc.group_name ? '<span class="badge" style="background:' + acc.group_color + '22; color:' + acc.group_color + ';">' + escapeHtml(acc.group_name) + '</span>' : '<span class="text-muted">-</span>') + '</td>' +
-                '<td>' + (acc.plan_name ? escapeHtml(acc.plan_name) : '<span class="text-muted">' + window.__t('no_plan_label') + '</span>') + '</td>' +
-                '<td style="min-width:140px;">' + usageCell + '</td>' +
-                '<td>' + (acc.plan_expires_label ? escapeHtml(acc.plan_expires_label) : '<span class="text-muted">-</span>') + '</td>' +
-                '<td><span class="badge status-' + acc.status + '"><span class="dot"></span>' + (statusLabels[acc.status] || acc.status) + '</span></td>' +
-                (isAdminUser ? '<td class="text-muted">' + escapeHtml(acc.owner_username) + '</td>' : '') +
-                '<td><div class="btn-group">' +
-                    '<a href="' + baseUrl + '/pages/account_detail.php?id=' + acc.id + '" class="btn btn-primary btn-sm">' + window.__t('details') + '</a>' +
-                    '<a href="' + baseUrl + '/pages/renew_plan.php?id=' + acc.id + '" class="btn btn-success btn-sm">' + window.__t('renew') + '</a>' +
-                '</div></td>' +
-            '<td><input type="checkbox" class="account-checkbox" value="' + acc.id + '" onchange="updateBatchUI()"></td>' +
-            '</tr>';
-        });
-
-        html += '</tbody></table></div>';
-        container.innerHTML = html;
-    }
-
-    function iconUsers() {
-        return '<svg xmlns="http://www.w3.org/2000/svg" class="icon-svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7a4 4 0 1 0 0 8a4 4 0 0 0 0 -8"/><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0 -3 -3.85"/></svg>';
-    }
-
-    // عملیات ویرایش به صفحه جزئیات اکانت منتقل شده است
-
-    function buildQuery() {
-        const params = new URLSearchParams();
-        const q = document.getElementById('filter-search').value.trim();
-        const group = document.getElementById('filter-group').value;
-        const status = document.getElementById('filter-status').value;
-        const expiry = document.getElementById('filter-expiry') ? document.getElementById('filter-expiry').value : '';
-        const usage = document.getElementById('filter-usage') ? document.getElementById('filter-usage').value : '';
-        if (q) params.set('q', q);
-        if (group) params.set('group', group);
-        if (status) params.set('status', status);
-        if (expiry) params.set('expiry', expiry);
-        if (usage) params.set('usage', usage);
-        return params.toString();
-    }
-
-    let currentRequest = null;
-    function loadAccounts() {
-        const query = buildQuery();
-        const controller = new AbortController();
-        if (currentRequest) currentRequest.abort();
-        currentRequest = controller;
-
-        fetch(baseUrl + '/api/accounts_list.php?' + query, { signal: controller.signal })
-            .then(function (res) {
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                return res.json();
-            })
-            .then(function (data) {
-                accountsCache = data.accounts;
-                renderTable(accountsCache);
-            })
-            .catch(function (err) {
-                if (err.name === 'AbortError') return;
-                console.error(window.__t('accounts_list_error'), err);
-                const container = document.getElementById('accounts-table-container');
-                if (container) {
-                    container.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div>خطا در بارگذاری لیست: ' + escapeHtml(err.message) + '</div>';
-                }
-            });
-    }
-
-    // جستجوی لایو با debounce (برای کم کردن تعداد درخواست‌ها هنگام تایپ)
-    // این تابع global است چون از طریق attribute "oninput" در HTML صدا زده می‌شود
-    // (مطمئن‌تر از addEventListener که در صورت بروز خطای دیگری در اسکریپت ممکن است هیچ‌وقت attach نشود)
-    let debounceTimer;
-    window.onSearchInput = function () {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(loadAccounts, 350);
-    };
-
-    window.onFilterChange = function () {
-        loadAccounts();
-    };
-
-    // بار اول
-    // فیلترهای ارسالی از لینک‌های داشبورد
-    const preset = new URLSearchParams(window.location.search);
-    ['status', 'expiry', 'usage'].forEach(function (name) {
-        const select = document.getElementById('filter-' + name);
-        const value = preset.get(name);
-        if (select && value && Array.from(select.options).some(function (o) { return o.value === value; })) select.value = value;
-    });
-
-    loadAccounts();
-
-    // رفرش خودکار غیرفعال شد
-
-    // ===== Batch Operations =====
-    window.toggleSelectAll = function(el) {
-        document.querySelectorAll('.account-checkbox').forEach(function(cb) { cb.checked = el.checked; });
-        updateBatchUI();
-    };
-
-    window.updateBatchUI = function() {
-        var checked = document.querySelectorAll('.account-checkbox:checked');
-        var ids = [];
-        checked.forEach(function(cb) { ids.push(cb.value); });
-        document.getElementById('batch-count').textContent = ids.length;
-        document.getElementById('batch-ids-input').value = ids.join(',');
-        document.getElementById('batch-actions').style.display = ids.length > 0 ? 'flex' : 'none';
-    };
-
-    window.uncheckAll = function() {
-        document.querySelectorAll('.account-checkbox').forEach(function(cb) { cb.checked = false; });
-        document.getElementById('select-all').checked = false;
-        updateBatchUI();
-    };
-
-    window.generateRandomUser = function() {
-        const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-        let result = 'user';
-        for (let i = 0; i < 6; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
-        document.getElementById('create-username').value = result;
-    };
-
-    window.generateRandomPass = function() {
-        const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%';
-        let result = '';
-        for (let i = 0; i < 10; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
-        document.getElementById('create-password').value = result;
-    };
-
-})();
-</script>
+<script src="<?php echo $asset('assets/js/accounts.js'); ?>"></script>
 
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>
 

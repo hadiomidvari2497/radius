@@ -1,0 +1,67 @@
+/* pages/accounts.php — colours come from the panel theme variables (dark + light). */
+.acx [hidden] { display: none !important; }
+.acx p, .acx ul { margin: 0; padding: 0; }
+.acx-row, .acx-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acx-top { justify-content: space-between; margin-bottom: 14px; color: var(--text-muted); font-size: .85rem; }
+
+.acx-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.acx-chip { flex: 1 1 130px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; cursor: pointer; font: inherit; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius-md); border-inline-start: 4px solid var(--tone); }
+.acx-chip b { font-size: 1.5rem; color: var(--text-primary); }
+.acx-chip[aria-pressed="true"] { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--bg-card)); }
+.acx .is-all { --tone: var(--accent-1); }
+.acx .is-active { --tone: var(--success); }
+.acx .is-suspended, .acx .is-warn { --tone: var(--warning); }
+.acx .is-expired, .acx .is-bad { --tone: var(--danger); }
+.acx .is-disabled { --tone: var(--text-muted); }
+
+.acx-panel { background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); container-type: inline-size; }
+.acx-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; border-bottom: 1px solid var(--glass-border); }
+.acx-filters .form-control { width: auto; flex: 1 1 140px; }
+.acx-filters input.form-control { flex: 3 1 240px; }
+.acx-head { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px; color: var(--text-muted); font-size: .8rem; border-bottom: 1px solid var(--glass-border); }
+.acx-head label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+
+.acx-list { list-style: none; transition: opacity .15s; }
+.acx-list[aria-busy="true"] { opacity: .5; }
+.acx-list li { display: grid; grid-template-columns: 18px minmax(180px, 1.5fr) minmax(95px, .9fr) minmax(125px, 1fr) minmax(95px, .7fr) 235px; align-items: center; gap: 14px; padding: 13px 16px; border-bottom: 1px solid var(--glass-border); border-inline-start: 3px solid var(--tone); font-size: .86rem; }
+.acx-list li:last-child { border-bottom: 0; }
+.acx-list li:hover, .acx-list li.is-selected { background: color-mix(in srgb, var(--accent-1) 9%, transparent); }
+.acx-list li > div { min-width: 0; }
+.acx-list li.acx-empty { display: flex; flex-direction: column; padding: 46px 16px; color: var(--text-muted); border: 0; }
+.acx-list small { display: block; color: var(--text-muted); font-size: .75rem; }
+.acx-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.acx-name a { font-family: var(--font-mono); font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.acx-name a:hover { color: var(--accent-3); }
+.acx-name .badge { padding: 2px 9px; font-size: .68rem; }
+.acx-copy { border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: 0 3px; }
+.acx-list small.acx-group { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 99px; color: var(--text-primary); background: color-mix(in srgb, var(--group, var(--accent-1)) 22%, transparent); }
+.acx-usage > div[dir] { font-family: var(--font-mono); font-size: .76rem; margin-bottom: 5px; text-align: start; }
+.acx-meter, .acx-expiry span { --tone: initial; }
+.acx-meter { height: 6px; border-radius: 99px; overflow: hidden; background: var(--glass-border-strong); }
+.acx-meter i { display: block; height: 100%; background: var(--tone, var(--accent-3)); }
+.acx-expiry span { display: block; color: var(--tone, inherit); }
+.acx-actions { display: flex; flex-wrap: nowrap; gap: 6px; justify-content: flex-end; }
+.acx .acx-danger { color: var(--danger); }
+.acx-pager { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 14px; border-top: 1px solid var(--glass-border); }
+
+.acx-bulk { position: sticky; bottom: 14px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding: 12px 16px; background: var(--bg-card); backdrop-filter: blur(18px); border: 1px solid var(--accent-1); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.acx-bulk strong { margin-inline-end: auto; }
+.acx-bulk select.form-control { width: 170px; padding-block: 6px; }
+
+@container (max-width: 900px) {
+    .acx-list li { grid-template-columns: 18px repeat(3, minmax(0, 1fr)); }
+    .acx-list li > input { grid-row: 1; }
+    .acx-who { grid-column: 2 / -1; }
+    .acx-plan { grid-column: 2; }
+    .acx-actions { grid-column: 2 / -1; justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+    .acx-chip { flex-basis: 90px; padding: 9px 12px; }
+    .acx-chip b { font-size: 1.15rem; }
+}
+@container (max-width: 560px) {
+    .acx-list li { grid-template-columns: 18px repeat(2, minmax(0, 1fr)); }
+    .acx-plan { grid-column: 2 / -1; }
+    .acx-usage { grid-column: 2; }
+}
+@container (max-width: 560px) { .acx-actions { flex-wrap: wrap; } }
