@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../includes/account_helpers.php';
 require_once __DIR__ . '/../includes/radius_sync.php';
+require_once __DIR__ . '/../includes/account_view.php';
 
 $panelDb = getPanelDB();
 
@@ -240,194 +241,96 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// محاسبه مصرف فعلی مجددا برای نمایش در صفحه
-$usedTotal = (float) $account['used_upload_mb'] + (float) $account['used_download_mb'];
-$limit = $account['total_limit_mb'] ?? (
-    ($account['upload_limit_mb'] !== null && $account['download_limit_mb'] !== null)
-        ? ((float) $account['upload_limit_mb'] + (float) $account['download_limit_mb']) : null
-);
-$percent = usagePercent($usedTotal, $limit);
+$summary = accountSummary($account);
+$volume = static function (array $plan): string {
+    if ($plan['total_limit_mb']) {
+        return formatMB((float) $plan['total_limit_mb']);
+    }
+    if ($plan['upload_limit_mb'] || $plan['download_limit_mb']) {
+        return '↑' . formatMB($plan['upload_limit_mb']) . ' ↓' . formatMB($plan['download_limit_mb']);
+    }
+    return __('unlimited');
+};
+$newDate = static fn(int $days): string => $days > 0 ? formatDate(date('Y-m-d H:i:s', strtotime("+{$days} days"))) : __('unlimited_no_expiry');
+$losing = $summary['days_left'] !== null && $summary['days_left'] > 0 ? $summary['days_left'] : 0;
 
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
+<link rel="stylesheet" href="<?php echo e(APP_BASE_URL . '/assets/css/manage.css?v=' . (int) @filemtime(__DIR__ . '/../assets/css/manage.css')); ?>">
+<div class="mx">
+    <a class="mx-back" href="<?php echo APP_BASE_URL; ?>/pages/account_detail.php?id=<?php echo $accountId; ?>"><?php echo __('account_details') . e($account['username']); ?></a>
 
-<div class="card">
-    <div class="card-header">
+    <header class="mx-panel mx-hero">
+        <span class="mx-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($account['username'], 0, 1))); ?></span>
+        <div class="mx-id">
+            <h2><span dir="ltr"><?php echo e($account['username']); ?></span> <?php echo accountStatusBadge($summary['status']); ?></h2>
+            <p><?php echo e($account['full_name'] ?: __('no_full_name')); ?> · <?php echo e($account['plan_name'] ?: __('no_plan_label')); ?></p>
+        </div>
+    </header>
+
+    <?php renderAccountMeters($account, $summary); ?>
+
+    <?php if ($losing > 0): ?><p class="mx-warning"><?php echo __('mx_lose_days', ['n' => $losing]); ?></p><?php endif; ?>
+
+    <?php if ($account['plan_id']): ?>
+    <form method="POST" class="mx-panel mx-renew" data-confirm="<?php echo __e('mx_renew_ask'); ?>">
+        <?php echo csrfField(); ?>
+        <input type="hidden" name="action" value="renew">
+        <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
         <div>
-            <h2 class="card-title"><?php echo __('renew_title_prefix'); ?>: <span class="mono" style="color: var(--primary);"><?php echo e($account['username']); ?></span></h2>
-            <div class="card-subtitle">
-                <?php echo e($account['full_name']) ?: __('no_full_name'); ?> 
-                <?php if ($account['group_name']): ?>
-                    &middot; <?php echo __('group_middot'); ?><span class="badge" style="background: rgba(99, 102, 241, 0.15); color: var(--primary);"><?php echo e($account['group_name']); ?></span>
-                <?php endif; ?>
-            </div>
+            <h3><?php echo __('renew_current_plan'); ?></h3>
+            <p><?php echo e($account['plan_name']); ?> · <?php echo __('mx_new_expiry'); ?> <b><bdi dir="auto"><?php echo e($newDate((int) $account['duration_days'])); ?></bdi></b></p>
         </div>
-        <a href="<?php echo APP_BASE_URL; ?>/pages/accounts.php" class="btn btn-secondary btn-sm"><?php echo __('back_to_accounts'); ?></a>
-    </div>
+        <label class="mx-check"><input type="checkbox" name="reset_traffic" value="1" checked> <?php echo __('reset_user_traffic'); ?></label>
+        <button type="submit" class="btn btn-success"><?php echo __('confirm_renew_plan'); ?></button>
+    </form>
+    <?php endif; ?>
 
-    <!-- بخش اول: نمایش وضعیت فعلی پلن کاربر -->
-    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px;">
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('current_plan'); ?></div>
-            <div class="stat-value" style="font-size: 1.2rem; color: var(--primary);"><?php echo e($account['plan_name']) ?: '<span class="text-muted">' . __('no_plan_label') . '</span>'; ?></div>
+    <form method="POST" class="mx-panel" data-confirm="<?php echo __e('mx_change_ask'); ?>">
+        <?php echo csrfField(); ?>
+        <input type="hidden" name="action" value="change_plan">
+        <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
+        <h3><?php echo __('assign_change_plan'); ?></h3>
+        <fieldset class="mx-options">
+            <legend class="mx-sr"><?php echo __('select_new_plan'); ?></legend>
+            <?php foreach ($plans as $p): ?>
+                <?php $current = (int) $p['id'] === (int) $account['plan_id']; ?>
+                <label class="mx-option">
+                    <input type="radio" name="new_plan_id" value="<?php echo (int) $p['id']; ?>" required<?php echo $current ? ' disabled' : ''; ?>>
+                    <span>
+                        <strong><?php echo e($p['name']); ?><?php echo $current ? ' ' . e(__('current_plan_suffix')) : ''; ?></strong>
+                        <b dir="ltr"><?php echo e($volume($p)); ?></b>
+                        <small><?php echo $p['duration_days'] > 0 ? (int) $p['duration_days'] . __('days') : __('unlimited'); ?> · <?php echo __('simultaneous_use'); ?>: <?php echo (int) $p['simultaneous_use']; ?></small>
+                        <small><?php echo __('mx_new_expiry'); ?> <bdi dir="auto"><?php echo e($newDate((int) $p['duration_days'])); ?></bdi></small>
+                    </span>
+                </label>
+            <?php endforeach; ?>
+        </fieldset>
+        <div class="mx-submit">
+            <label class="mx-check"><input type="checkbox" name="reset_traffic" value="1" checked> <?php echo __('reset_user_traffic'); ?></label>
+            <button type="submit" class="btn btn-primary"><?php echo __('apply_new_plan'); ?></button>
         </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('account_status'); ?></div>
-            <div class="stat-value" style="font-size: 1.2rem;">
-                <span class="badge status-<?php echo $account['status']; ?>"><span class="dot"></span>
-                    <?php 
-                    $statuses = ['active' => __('active'), 'disabled' => __('inactive'), 'expired' => __('expired'), 'suspended' => __('suspended')];
-                    echo $statuses[$account['status']] ?? $account['status'];
-                    ?>
-                </span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('expiry_date'); ?></div>
-            <div class="stat-value" style="font-size: 1.1rem; direction: ltr; text-align: <?php echo langDir() === 'rtl' ? 'right' : 'left'; ?>;">
-                <?php echo $account['plan_expires_at'] ? formatDate($account['plan_expires_at']) : '<span class="text-muted">' . __('unlimited_no_expiry') . '</span>'; ?>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('simultaneous_allowed'); ?></div>
-            <div class="stat-value"><?php echo $account['plan_id'] ? $account['simultaneous_use'] : '۱'; ?></div>
-        </div>
-    </div>
+    </form>
 
-    <!-- نمایش نمودار و میزان مصرف ترافیک -->
-    <div style="background: var(--bg-body); border-radius: var(--radius-md); padding: 16px; margin-bottom: 24px; border: 1px solid var(--border-color);">
-        <h4 style="margin-top: 0; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
-            <span><?php echo __('this_period_usage'); ?></span>
-            <span class="mono" style="font-size: 0.9rem; color: var(--text-muted);">
-                <?php echo formatMB($usedTotal); ?> <?php echo __('from'); ?> <?php echo $limit ? formatMB($limit) : __('unlimited'); ?>
-            </span>
-        </h4>
-        <?php if ($limit !== null): ?>
-            <?php $barClass = $percent >= 100 ? 'danger' : ($percent >= 85 ? 'warning' : ''); ?>
-            <div class="signal-bar" style="height: 12px; border-radius: 6px; background: var(--border-color); overflow: hidden; margin-bottom: 8px;">
-                <div class="signal-bar-fill <?php echo $barClass; ?>" style="width: <?php echo min(100, $percent); ?>%; height: 100%;"></div>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted);">
-                <span><?php echo __('upload_label'); ?><?php echo formatMB($account['used_upload_mb']); ?></span>
-                <span><?php echo __('download_label'); ?><?php echo formatMB($account['used_download_mb']); ?></span>
-                <span><?php echo __('usage_pct'); ?><?php echo round($percent, 1); ?>%</span>
-            </div>
-        <?php else: ?>
-            <div style="font-size: 0.88rem; color: var(--text-muted); display: flex; gap: 24px;">
-                <span><?php echo __("upload_used_label"); ?> <strong class="mono"><?php echo formatMB($account['used_upload_mb']); ?></strong></span>
-                <span><?php echo __("download_used_label"); ?> <strong class="mono"><?php echo formatMB($account['used_download_mb']); ?></strong></span>
-            </div>
-        <?php endif; ?>
-    </div>
-
-    <!-- فرم‌های مدیریت عملیات پلن -->
-    <div class="form-row" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start;">
-        
-        <!-- کارت تمدید پلن فعلی -->
-        <?php if ($account['plan_id']): ?>
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px;">
-            <h3 style="margin-top: 0; margin-bottom: 12px; color: var(--success); display: flex; align-items: center; gap: 8px;">
-                <?php echo icon('refresh'); ?> <?php echo __("renew_current_plan"); ?>
-            </h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6;">
-                با زدن دکمه زیر، مدت اعتبار پلن فعلی (<strong style="color: var(--text-body);"><?php echo e($account['plan_name']); ?></strong>) از همین لحظه مجدداً به مدت <strong style="color: var(--text-body);"><?php echo $account['duration_days'] > 0 ? $account['duration_days'] . __('days') : __('unlimited'); ?></strong> تمدید خواهد شد.
-            </p>
-            <form method="POST">
-                <?php echo csrfField(); ?>
-                <input type="hidden" name="action" value="renew">
-                <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
-                
-                <div class="form-group form-check" style="margin-bottom: 18px;">
-                    <input type="checkbox" name="reset_traffic" id="reset_traffic_renew" value="1" checked>
-                    <label for="reset_traffic_renew"><?php echo __('reset_user_traffic'); ?></label>
-                    <div class="form-hint"><?php echo __('reset_traffic_hint'); ?></div>
-                </div>
-
-                <button type="submit" class="btn btn-success" style="width: 100%; justify-content: center; font-weight: bold;">
-                    <?php echo __("confirm_renew_plan"); ?>
-                </button>
+    <section class="mx-panel mx-zone">
+        <div>
+            <h3><?php echo __('side_operations'); ?></h3>
+            <p><?php echo __('side_operations_desc'); ?></p>
+        </div>
+        <div class="mx-actions">
+            <form method="POST" data-confirm="<?php echo __e('reset_traffic_only_confirm'); ?>">
+                <?php echo csrfField(); ?><input type="hidden" name="action" value="reset_only"><input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
+                <button type="submit" class="btn btn-warning"><?php echo __('reset_traffic_only'); ?></button>
             </form>
-        </div>
-        <?php endif; ?>
-
-        <!-- کارت تغییر پلن کاربر -->
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px;">
-            <h3 style="margin-top: 0; margin-bottom: 12px; color: var(--primary); display: flex; align-items: center; gap: 8px;">
-                <?php echo icon('package'); ?> <?php echo __("assign_change_plan"); ?>
-            </h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6;">
-                <?php echo __e("change_plan_hint"); ?>
-            </p>
-            <form method="POST">
-                <?php echo csrfField(); ?>
-                <input type="hidden" name="action" value="change_plan">
-                <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
-
-                <div class="form-group">
-                    <label class="form-label"><?php echo __('select_new_plan'); ?></label>
-                    <select name="new_plan_id" class="form-control" required>
-                        <option value=""><?php echo __('select_plan_dash'); ?></option>
-                        <?php foreach ($plans as $p): ?>
-                            <option value="<?php echo $p['id']; ?>" <?php echo $p['id'] === (int)$account['plan_id'] ? 'disabled style="color: gray;"' : ''; ?>>
-                                <?php echo e($p['name']); ?> 
-                                (<?php echo $p['duration_days'] > 0 ? $p['duration_days'] . __('days') : __('unlimited'); ?> / 
-                                <?php 
-                                if ($p['total_limit_mb']) echo formatMB($p['total_limit_mb']) . __('total_volume');
-                                elseif ($p['upload_limit_mb'] || $p['download_limit_mb']) echo '↑' . formatMB($p['upload_limit_mb']) . ' / ↓' . formatMB($p['download_limit_mb']);
-                                else echo __('no_volume_limit');
-                                ?>)
-                                <?php echo $p['id'] === (int)$account['plan_id'] ? __('current_plan_suffix') : ''; ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="form-group form-check" style="margin-bottom: 18px;">
-                    <input type="checkbox" name="reset_traffic" id="reset_traffic_change" value="1" checked>
-                    <label for="reset_traffic_change"><?php echo __('reset_user_traffic'); ?></label>
-                </div>
-
-                <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; font-weight: bold;">
-                    <?php echo __("apply_new_plan"); ?>
-                </button>
+            <?php if ($account['plan_id']): ?>
+            <form method="POST" data-confirm="<?php echo __e('clear_plan_confirm'); ?>">
+                <?php echo csrfField(); ?><input type="hidden" name="action" value="clear_plan"><input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
+                <button type="submit" class="btn btn-danger"><?php echo __('cancel_clear_plan_full'); ?></button>
             </form>
+            <?php endif; ?>
         </div>
-
-        <!-- کارت عملیات ویژه و کمکی -->
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px;">
-            <h3 style="margin-top: 0; margin-bottom: 12px; color: var(--danger); display: flex; align-items: center; gap: 8px;">
-                <?php echo icon('alert-triangle'); ?> <?php echo __("side_operations"); ?>
-            </h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6;">
-                <?php echo __e("side_operations_desc"); ?>
-            </p>
-
-            <div class="btn-group" style="flex-direction: column; gap: 12px; width: 100%;">
-                <!-- صفر کردن مصرف ترافیک به تنهایی -->
-                <form method="POST" style="width: 100%;" data-confirm="<?php echo __e('reset_traffic_only_confirm'); ?>">
-                    <?php echo csrfField(); ?>
-                    <input type="hidden" name="action" value="reset_only">
-                    <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
-                    <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center; border-color: var(--warning); color: var(--warning);">
-                        <?php echo icon('refresh'); ?> <?php echo __("reset_traffic_only"); ?>
-                    </button>
-                </form>
-
-                <!-- لغو پلن (بدون پلن کردن) -->
-                <?php if ($account['plan_id']): ?>
-                <form method="POST" style="width: 100%;" data-confirm="<?php echo __e('clear_plan_confirm'); ?>">
-                    <?php echo csrfField(); ?>
-                    <input type="hidden" name="action" value="clear_plan">
-                    <input type="hidden" name="account_id" value="<?php echo $accountId; ?>">
-                    <button type="submit" class="btn btn-danger" style="width: 100%; justify-content: center;">
-                        <?php echo icon('logout'); ?> <?php echo __("cancel_clear_plan_full"); ?>
-                    </button>
-                </form>
-                <?php endif; ?>
-            </div>
-        </div>
-
-    </div>
+    </section>
 </div>
+<script src="<?php echo e(APP_BASE_URL . '/assets/js/manage.js?v=' . (int) @filemtime(__DIR__ . '/../assets/js/manage.js')); ?>"></script>
 
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>

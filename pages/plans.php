@@ -133,57 +133,73 @@ unset($p);
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
 
-<div class="card">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title"><?php echo __('subscription_plans_label'); ?></h2>
-            <div class="card-subtitle"><?php echo __('plans_subtitle'); ?></div>
+<link rel="stylesheet" href="<?php echo e(APP_BASE_URL . '/assets/css/manage.css?v=' . (int) @filemtime(__DIR__ . '/../assets/css/manage.css')); ?>">
+<div class="mx">
+    <div class="mx-toolbar">
+        <input type="search" class="form-control" id="mx-plan-search" placeholder="<?php echo __e('mx_search_plan'); ?>" aria-label="<?php echo __e('mx_search_plan'); ?>">
+        <div class="mx-tabs" role="group">
+            <button type="button" data-filter="" aria-pressed="true"><?php echo __('all_statuses'); ?> <b><?php echo count($plans); ?></b></button>
+            <button type="button" data-filter="1" aria-pressed="false"><?php echo __('active'); ?></button>
+            <button type="button" data-filter="0" aria-pressed="false"><?php echo __('inactive'); ?></button>
         </div>
         <?php if (canManagePlans()): ?><button class="btn btn-primary" data-modal-open="modal-create-plan"><?php echo __('add_plan'); ?></button><?php endif; ?>
     </div>
 
     <?php if (empty($plans)): ?>
-        <div class="empty-state"><div class="icon"><?php echo icon('package'); ?></div><?php echo __('no_plan_created'); ?></div>
-    <?php else: ?>
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead>
-                    <tr><th><?php echo __('plan_name_label'); ?></th><th><?php echo __('duration'); ?></th><th><?php echo __('volume_limit'); ?></th><th><?php echo __('simultaneous_use'); ?></th><th><?php echo __('usage_count'); ?></th>
-                        <?php if (isAdmin()): ?><th><?php echo __('creator'); ?></th><?php endif; ?>
-                        <th><?php echo __('status_label'); ?></th><th><?php echo __('actions'); ?></th></tr>
-                </thead>
-                <tbody>
-                <?php foreach ($plans as $p): ?>
-                    <tr>
-                        <td><?php echo e($p['name']); ?><?php if ($p['description']): ?><br><span class="text-muted" style="font-size:.78rem;"><?php echo e($p['description']); ?></span><?php endif; ?></td>
-                        <td class="mono"><?php echo $p['duration_days'] > 0 ? $p['duration_days'] . __('days') : __('unlimited'); ?></td>
-                        <td class="mono">
-                            <?php
-                                if ($p['total_limit_mb']) echo formatMB($p['total_limit_mb']) . __('combined');
-                                elseif ($p['upload_limit_mb'] || $p['download_limit_mb']) echo '↑' . formatMB($p['upload_limit_mb']) . ' / ↓' . formatMB($p['download_limit_mb']);
-                                else echo __('unlimited');
-                            ?>
-                        </td>
-                        <td class="mono"><?php echo $p['simultaneous_use']; ?></td>
-                        <td class="mono"><details><summary style="cursor:pointer;color:var(--primary);font-weight:600;"><?php echo number_format($p['usage_count']); ?> <span class="text-muted" style="font-size:.75rem;"><?php echo __('view_accounts'); ?></span></summary><div style="min-width:240px;max-width:480px;max-height:260px;overflow:auto;padding:10px;margin-top:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);"><?php if (empty($p['usage_accounts'])): ?><span class="text-muted"><?php echo __('no_accounts_for_plan'); ?></span><?php else: ?><?php foreach ($p['usage_accounts'] as $usedAccount): ?><div style="padding:7px 0;border-bottom:1px solid var(--border);"><a href="<?php echo APP_BASE_URL; ?>/pages/account_detail.php?id=<?php echo (int)$usedAccount['id']; ?>" class="mono"><strong><?php echo e($usedAccount['username']); ?></strong></a><?php if (!empty($usedAccount['full_name'])): ?><span class="text-muted"> — <?php echo e($usedAccount['full_name']); ?></span><?php endif; ?><?php if (!empty($usedAccount['mobile'])): ?><div class="text-muted" style="font-size:.75rem;"><?php echo e($usedAccount['mobile']); ?></div><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div></details></td>
-                        <?php if (isAdmin()): ?><td class="text-muted"><?php echo e($p['owner_username']); ?></td><?php endif; ?>
-                        <td>
-                            <form method="POST" style="display:inline;">
-                                <?php echo csrfField(); ?>
-                                <input type="hidden" name="action" value="toggle">
-                                <input type="hidden" name="plan_id" value="<?php echo $p['id']; ?>">
-                                <button type="submit" class="badge status-<?php echo $p['is_active'] ? 'active' : 'disabled'; ?>" style="border:none;cursor:pointer;">
-                                    <span class="dot"></span><?php echo $p['is_active'] ? __('active') : __('inactive'); ?>
-                                </button>
-                            </form>
-                        </td>
-                        <td><?php if (canManagePlans() && (isAdmin() || (int)$p['owner_id'] === (int)$_SESSION['user_id'])): ?><div class="btn-group"><button class="btn btn-secondary btn-sm" data-modal-open="edit-plan-<?php echo $p['id']; ?>"><?php echo __('edit'); ?></button><form method="POST" data-confirm="<?php echo __e('confirm_delete_plan', ['name' => e($p['name'])]); ?>"><?php echo csrfField(); ?><input type="hidden" name="action" value="delete"><input type="hidden" name="plan_id" value="<?php echo $p['id']; ?>"><button type="submit" class="btn btn-danger btn-sm"><?php echo __('delete'); ?></button></form></div><?php else: ?><span class="text-muted"><?php echo __('view_only'); ?></span><?php endif; ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
+        <div class="mx-panel empty-state"><div class="icon"><?php echo icon('package'); ?></div><?php echo __('no_plan_created'); ?></div>
     <?php endif; ?>
+
+    <div class="mx-plans">
+        <?php foreach ($plans as $p): ?>
+            <?php $mine = canManagePlans() && (isAdmin() || (int) $p['owner_id'] === (int) $_SESSION['user_id']); ?>
+            <article class="mx-panel mx-plan<?php echo $p['is_active'] ? '' : ' is-off'; ?>" data-active="<?php echo $p['is_active'] ? '1' : '0'; ?>" data-name="<?php echo e(mb_strtolower($p['name'] . ' ' . $p['description'])); ?>">
+                <header>
+                    <h3><?php echo e($p['name']); ?></h3>
+                    <span class="badge status-<?php echo $p['is_active'] ? 'active' : 'disabled'; ?>"><span class="dot"></span><?php echo $p['is_active'] ? __('active') : __('inactive'); ?></span>
+                </header>
+                <?php if ($p['description']): ?><p><?php echo e($p['description']); ?></p><?php endif; ?>
+                <div class="mx-volume" dir="ltr">
+                    <?php
+                    if ($p['total_limit_mb']) {
+                        echo formatMB($p['total_limit_mb']);
+                    } elseif ($p['upload_limit_mb'] || $p['download_limit_mb']) {
+                        echo '↓ ' . formatMB($p['download_limit_mb']) . '<small>↑ ' . formatMB($p['upload_limit_mb']) . '</small>';
+                    } else {
+                        echo '∞';
+                    }
+                    ?>
+                </div>
+                <dl class="mx-facts">
+                    <div><dt><?php echo __('duration'); ?></dt><dd><?php echo $p['duration_days'] > 0 ? (int) $p['duration_days'] . __('days') : __('unlimited'); ?></dd></div>
+                    <div><dt><?php echo __('simultaneous_use'); ?></dt><dd><?php echo (int) $p['simultaneous_use']; ?></dd></div>
+                    <?php if (isAdmin()): ?><div><dt><?php echo __('creator'); ?></dt><dd><?php echo e($p['owner_username']); ?></dd></div><?php endif; ?>
+                </dl>
+                <details class="mx-users">
+                    <summary><?php echo __('usage_count'); ?>: <b><?php echo number_format($p['usage_count']); ?></b></summary>
+                    <ul>
+                        <?php if (empty($p['usage_accounts'])): ?><li><?php echo __('no_accounts_for_plan'); ?></li><?php endif; ?>
+                        <?php foreach ($p['usage_accounts'] as $u): ?>
+                            <li><a dir="ltr" href="<?php echo APP_BASE_URL; ?>/pages/account_detail.php?id=<?php echo (int) $u['id']; ?>"><?php echo e($u['username']); ?></a> <span><?php echo e($u['full_name']); ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+                <?php if ($mine): ?>
+                <footer class="mx-actions">
+                    <button class="btn btn-secondary btn-sm" data-modal-open="edit-plan-<?php echo (int) $p['id']; ?>"><?php echo __('edit'); ?></button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-clone="edit-plan-<?php echo (int) $p['id']; ?>" data-suffix="<?php echo __e('mx_copy_suffix'); ?>"><?php echo __('mx_clone'); ?></button>
+                    <form method="POST">
+                        <?php echo csrfField(); ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="plan_id" value="<?php echo (int) $p['id']; ?>">
+                        <button type="submit" class="btn btn-secondary btn-sm"><?php echo $p['is_active'] ? __('disable_label') : __('enable_label'); ?></button>
+                    </form>
+                    <form method="POST" data-confirm="<?php echo __e('confirm_delete_plan', ['name' => $p['name']]) . ($p['usage_count'] ? ' ' . __e('mx_plan_in_use', ['n' => $p['usage_count']]) : ''); ?>">
+                        <?php echo csrfField(); ?><input type="hidden" name="action" value="delete"><input type="hidden" name="plan_id" value="<?php echo (int) $p['id']; ?>">
+                        <button type="submit" class="btn btn-secondary btn-sm mx-danger-text"><?php echo __('delete'); ?></button>
+                    </form>
+                </footer>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    </div>
 </div>
 
 <?php
@@ -276,5 +292,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+
+<script src="<?php echo e(APP_BASE_URL . '/assets/js/manage.js?v=' . (int) @filemtime(__DIR__ . '/../assets/js/manage.js')); ?>"></script>
 
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/account_helpers.php';
 require_once __DIR__ . '/../includes/radius_sync.php';
 require_once __DIR__ . '/../includes/radius_attrs.php';
+require_once __DIR__ . '/../includes/account_view.php';
 
 $panelDb = getPanelDB();
 $radiusDb = getRadiusDB();
@@ -32,6 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $note     = trim($_POST['note'] ?? '');
         $newPassword = $_POST['password'] ?? '';
         $newPlanId = !empty($_POST['plan_id']) ? (int) $_POST['plan_id'] : null;
+        if ($newPlanId && $newPlanId !== (int) $acc['plan_id'] && !canUsePlan($newPlanId)) {
+            redirectWithMessage(APP_BASE_URL . '/pages/account_detail.php?id=' . $accountId, __('plan_not_available'), 'error');
+        }
 
         try {
             $panelDb->beginTransaction();
@@ -167,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---- بارگذاری اطلاعات اکانت ----
 $stmt = $panelDb->prepare(
-    'SELECT a.*, g.name AS group_name, g.color AS group_color, p.name AS plan_name, p.upload_limit_mb, p.download_limit_mb, p.total_limit_mb,
+    'SELECT a.*, g.name AS group_name, g.color AS group_color, p.name AS plan_name, p.upload_limit_mb, p.download_limit_mb, p.total_limit_mb, p.simultaneous_use,
             pu.username AS owner_username
      FROM accounts a
      LEFT JOIN account_groups g ON g.id = a.group_id
@@ -219,89 +223,62 @@ $liveUsage = calculateUsageFromRadacct($account['username']);
 $groups = getOwnGroups();
 $plans = getAssignablePlans();
 
+$summary = accountSummary($account);
+$online = null;
+foreach ($sessions as $session) {
+    if (!$session['acctstoptime']) {
+        $online = $session;
+        break;
+    }
+}
+// پلن فعلی حتی اگر دیگر قابل تخصیص نباشد باید در فرم بماند تا با ذخیره حذف نشود
+if ($account['plan_id'] && !in_array((int) $account['plan_id'], array_map('intval', array_column($plans, 'id')), true)) {
+    $plans[] = ['id' => $account['plan_id'], 'name' => $account['plan_name']];
+}
+
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
 
-<div class="card">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title mono"><?php echo e($account['username']); ?></h2>
-            <div class="card-subtitle">
-                <?php echo e($account['full_name']) ?: __('no_name'); ?> &middot; <?php echo e($account['mobile']) ?: '-'; ?>
-                <?php if ($account['group_name']): ?>
-                    &middot; <span class="badge" style="background:<?php echo e($account['group_color']); ?>22; color:<?php echo e($account['group_color']); ?>;"><?php echo e($account['group_name']); ?></span>
-                <?php endif; ?>
-            </div>
-        </div>
-        <div class="btn-group">
-            <a href="<?php echo APP_BASE_URL; ?>/pages/renew_plan.php?id=<?php echo $accountId; ?>" class="btn btn-success btn-sm"><?php echo __('renew_plan_label'); ?></a>
-            <button class="btn btn-primary btn-sm" data-modal-open="modal-edit-detail"><?php echo __('edit_account_label'); ?></button>
-            <a href="<?php echo APP_BASE_URL; ?>/pages/accounts.php" class="btn btn-secondary btn-sm"><?php echo __('back_to_list'); ?></a>
-        </div>
-    </div>
+<link rel="stylesheet" href="<?php echo e(APP_BASE_URL . '/assets/css/manage.css?v=' . (int) @filemtime(__DIR__ . '/../assets/css/manage.css')); ?>">
+<div class="mx">
+    <a class="mx-back" href="<?php echo APP_BASE_URL; ?>/pages/accounts.php"><?php echo __('back_to_list'); ?></a>
 
-    <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('current_plan'); ?></div>
-            <div class="stat-value" style="font-size:1.1rem;"><?php echo e($account['plan_name']) ?: __('no_plan'); ?></div>
+    <header class="mx-panel mx-hero">
+        <span class="mx-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($account['username'], 0, 1))); ?></span>
+        <div class="mx-id">
+            <h2><span dir="ltr"><?php echo e($account['username']); ?></span>
+                <button type="button" class="mx-copy" data-copy="<?php echo e($account['username']); ?>" title="<?php echo __e('acx_copy'); ?>">⧉</button>
+                <?php echo accountStatusBadge($summary['status']); ?>
+                <?php if ($online): ?><span class="mx-online"><?php echo __('online_now'); ?> · <span dir="ltr"><?php echo e($online['nasipaddress']); ?></span></span><?php endif; ?>
+            </h2>
+            <p><?php echo e($account['full_name'] ?: __('no_name')); ?><?php if ($account['mobile']): ?> · <a dir="ltr" href="tel:<?php echo e($account['mobile']); ?>"><?php echo e($account['mobile']); ?></a><?php endif; ?></p>
         </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('upload_used_short'); ?></div>
-            <div class="stat-value"><?php echo formatMB($liveUsage['upload_mb']); ?></div>
+        <div class="mx-actions">
+            <a class="btn btn-success" href="<?php echo APP_BASE_URL; ?>/pages/renew_plan.php?id=<?php echo $accountId; ?>"><?php echo __('renew_plan_label'); ?></a>
+            <button class="btn btn-primary" data-modal-open="modal-edit-detail"><?php echo __('edit_account_label'); ?></button>
+            <form method="POST" data-confirm="<?php echo __e('confirm_toggle_account', ['action' => $account['status'] === 'disabled' ? __('enable') : __('disable'), 'name' => $account['username']]); ?>">
+                <?php echo csrfField(); ?><input type="hidden" name="action" value="toggle_status">
+                <button type="submit" class="btn btn-secondary"><?php echo $account['status'] === 'disabled' ? __('enable_account') : __('disable_account'); ?></button>
+            </form>
+            <?php if (canDeleteAccounts()): ?>
+            <form method="POST" data-confirm="<?php echo __e('confirm_delete_account', ['name' => $account['username']]); ?>">
+                <?php echo csrfField(); ?><input type="hidden" name="action" value="delete">
+                <button type="submit" class="btn btn-secondary mx-danger-text"><?php echo __('delete_account_label'); ?></button>
+            </form>
+            <?php endif; ?>
         </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('download_used_short'); ?></div>
-            <div class="stat-value"><?php echo formatMB($liveUsage['download_mb']); ?></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('plan_expiry'); ?></div>
-            <div class="stat-value" style="font-size:1.1rem;"><?php echo $account['plan_expires_at'] ? formatDate($account['plan_expires_at']) : __('unlimited'); ?></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('status_label'); ?></div>
-            <div class="stat-value" style="font-size:1.1rem;">
-                <span class="badge status-<?php echo $account['status']; ?>"><span class="dot"></span>
-                    <?php
-                    $statusLabels = ['active' => __('active'), 'disabled' => __('inactive'), 'expired' => __('expired'), 'suspended' => __('suspended')];
-                    echo $statusLabels[$account['status']] ?? $account['status'];
-                    ?>
-                </span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><?php echo __('simultaneous_use'); ?></div>
-            <div class="stat-value"><?php echo $account['simultaneous_use'] ?? 1; ?></div>
-        </div>
-    </div>
+    </header>
 
-    <?php if ($account['note']): ?>
-    <div style="margin-top: 16px; background: var(--bg-body); border-radius: var(--radius-md); padding: 12px 16px; border: 1px solid var(--border-color);">
-        <span style="color: var(--text-muted); font-size: 0.85rem;"><?php echo __('note_colon'); ?></span>
-        <div style="margin-top: 4px;"><?php echo nl2br(e($account['note'])); ?></div>
-    </div>
-    <?php endif; ?>
+    <?php renderAccountMeters($account, $summary); ?>
 
-    <!-- نوار دکمه‌های عملیات سریع -->
-    <div style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px;">
-        <?php if ($account['plan_id']): ?>
-            <a href="<?php echo APP_BASE_URL; ?>/pages/renew_plan.php?id=<?php echo $accountId; ?>" class="btn btn-success btn-sm"><?php echo __('renew_plan_label'); ?></a>
-        <?php endif; ?>
-        <button class="btn btn-primary btn-sm" data-modal-open="modal-edit-detail"><?php echo __('edit_account_label'); ?></button>
-        <form method="POST" style="display:inline;" data-confirm="<?php echo __e('confirm_toggle_account', ['action' => $account['status'] === 'disabled' ? __('enable') : __('disable'), 'name' => e($account['username'])]); ?>">
-            <?php echo csrfField(); ?>
-            <input type="hidden" name="action" value="toggle_status">
-            <button type="submit" class="btn btn-sm <?php echo $account['status'] === 'disabled' ? 'btn-success' : 'btn-warning'; ?>">
-                <?php echo $account['status'] === 'disabled' ? __('enable_account') : __('disable_account'); ?>
-            </button>
-        </form>
-        <?php if (canDeleteAccounts()): ?>
-        <form method="POST" style="display:inline;" data-confirm="<?php echo __e('confirm_delete_account', ['name' => e($account['username'])]); ?>">
-            <?php echo csrfField(); ?>
-            <input type="hidden" name="action" value="delete">
-            <button type="submit" class="btn btn-danger btn-sm"><?php echo __('delete_account_label'); ?></button>
-        </form>
-        <?php endif; ?>
-    </div>
+    <dl class="mx-panel mx-facts">
+        <div><dt><?php echo __('current_plan'); ?></dt><dd><?php echo e($account['plan_name'] ?: __('no_plan')); ?></dd></div>
+        <div><dt><?php echo __('simultaneous_use'); ?></dt><dd><?php echo (int) ($account['simultaneous_use'] ?? 1); ?></dd></div>
+        <div><dt><?php echo __('group'); ?></dt><dd><?php echo e($account['group_name'] ?: '—'); ?></dd></div>
+        <div><dt><?php echo __('by'); ?></dt><dd><?php echo e($account['owner_username'] ?: '—'); ?></dd></div>
+        <div><dt><?php echo __('mx_lifetime'); ?></dt><dd dir="ltr">↑ <?php echo formatMB($liveUsage['upload_mb']); ?> &ensp; ↓ <?php echo formatMB($liveUsage['download_mb']); ?></dd></div>
+        <?php if ($account['note']): ?><div class="mx-full"><dt><?php echo __('note'); ?></dt><dd><?php echo nl2br(e($account['note'])); ?></dd></div><?php endif; ?>
+    </dl>
 </div>
 
 <!-- Modal ویرایش اکانت (کامل) -->
@@ -392,7 +369,13 @@ require_once __DIR__ . '/../includes/layout_header.php';
     </div>
 </div>
 
-<div class="card">
+<div class="mx mx-history">
+    <div class="mx-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" aria-controls="mx-sessions"><?php echo __('connection_history'); ?> <b><?php echo count($sessions); ?></b></button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="mx-plans"><?php echo __('plan_history'); ?> <b><?php echo count($planHistory); ?></b></button>
+    </div>
+
+<div class="card" id="mx-plans" role="tabpanel">
     <div class="card-header">
         <h2 class="card-title"><?php echo __('plan_history'); ?></h2>
     </div>
@@ -426,7 +409,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
     <?php endif; ?>
 </div>
 
-<div class="card">
+<div class="card" id="mx-sessions" role="tabpanel">
     <div class="card-header">
         <h2 class="card-title"><?php echo __('connection_history'); ?></h2>
     </div>
@@ -458,4 +441,8 @@ require_once __DIR__ . '/../includes/layout_header.php';
     <?php endif; ?>
 </div>
 
+</div>
+<script src="<?php echo e(APP_BASE_URL . '/assets/js/manage.js?v=' . (int) @filemtime(__DIR__ . '/../assets/js/manage.js')); ?>"></script>
+
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>
+
