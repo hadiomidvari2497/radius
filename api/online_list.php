@@ -8,6 +8,12 @@ require_once __DIR__ . '/../includes/account_helpers.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+if (!isLoggedIn()) {
+    http_response_code(401);
+    echo json_encode(['error' => 'unauthorized']);
+    exit;
+}
+
 $panelDb = getPanelDB();
 $radiusDb = getRadiusDB();
 
@@ -35,6 +41,9 @@ foreach ($rows as $r) {
     $durationSec = time() - strtotime($r['acctstarttime']);
     $result[] = [
         'username'         => $r['username'],
+        'account_id'       => (int) ($usernameMap[$r['username']]['account_id'] ?? 0),
+        'duration_sec'     => max(0, $durationSec),
+        'bytes'            => (float) $r['acctinputoctets'] + (float) $r['acctoutputoctets'],
         'full_name'        => $usernameMap[$r['username']]['full_name'] ?? null,
         'acct_start_label' => formatDate($r['acctstarttime']),
         'duration_label'   => gmdate('H:i:s', max(0, $durationSec)),

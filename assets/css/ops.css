@@ -1,0 +1,52 @@
+/* transfer_accounts.php, groups.php, online.php — colours come from the panel theme variables. */
+.ox { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+.ox [hidden] { display: none !important; }
+.ox h3, .ox p, .ox ul { margin: 0; padding: 0; }
+.ox ul { list-style: none; }
+.ox small, .ox-sub { display: block; color: var(--text-muted); font-size: .8rem; }
+.ox-panel { min-width: 0; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.ox .ox-panel { padding: 18px; }
+.ox-step { display: block; margin-bottom: 10px; font-weight: 700; }
+.ox-row, .ox-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ox-bar .form-control { width: auto; flex: 1 1 170px; }
+.ox-bar .ox-sub { flex: 2 1 240px; }
+.ox .ox-danger { color: var(--danger); }
+.ox .ox-warn { color: var(--warning); font-size: .84rem; }
+.ox-warn:empty { display: none; }
+.ox-empty { text-align: center; padding: 40px 16px !important; color: var(--text-muted); }
+
+.ox-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.ox-check { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; cursor: pointer; font-size: .84rem; }
+.ox .ox-picker { max-height: 58vh; overflow: auto; }
+.ox-picker label { display: flex; align-items: center; gap: 12px; padding: 10px; border-bottom: 1px solid var(--glass-border); cursor: pointer; }
+.ox-picker label:has(:checked) { background: color-mix(in srgb, var(--accent-1) 14%, transparent); }
+.ox-grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ox-grow b { display: block; font-family: var(--font-mono); }
+.ox-sticky { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 12px; }
+.ox-flow { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent-1) 10%, transparent); }
+.ox-flow strong { font-size: 2rem; }
+.ox-sticky .btn { justify-content: center; }
+
+.ox .ox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; }
+.ox-group { display: flex; flex-direction: column; gap: 10px; border-top: 4px solid var(--group) !important; }
+.ox-group header { display: flex; align-items: center; gap: 10px; }
+.ox-group header i { width: 12px; height: 12px; border-radius: 4px; background: var(--group); }
+.ox-number b { font-size: 2.2rem; }
+.ox-meter { height: 6px; border-radius: 99px; overflow: hidden; background: var(--glass-border-strong); }
+.ox-meter i { display: block; height: 100%; background: var(--group); }
+.ox-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--glass-border-strong); cursor: pointer; }
+
+.ox-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.ox-stats b { display: block; font-size: 1.7rem; }
+.ox-live { border-inline-start: 4px solid var(--success) !important; }
+.ox .ox-sessions { display: flex; flex-direction: column; gap: 8px; }
+.ox-sessions li { display: grid; grid-template-columns: minmax(150px, 1.4fr) 1fr 1.2fr 1.1fr auto; align-items: center; gap: 12px; padding: 13px 16px; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius-md); }
+.ox-sessions li.ox-empty { display: block; }
+.ox-sessions li > div { min-width: 0; overflow-wrap: anywhere; }
+.ox-sessions b { display: block; font: 600 .84rem var(--font-mono); unicode-bidi: plaintext; }
+[dir="rtl"] .ox-sessions b { text-align: right; }
+.ox-who a { font-family: var(--font-mono); font-weight: 700; color: var(--text-primary); }
+.ox-multi { display: inline-block; white-space: nowrap; margin-inline-start: 8px; padding: 1px 8px; border-radius: 99px; font-size: .7rem; color: var(--warning); border: 1px solid var(--warning); }
+
+@container (max-width: 760px) { .ox-sessions li { grid-template-columns: 1fr 1fr; } .ox-sessions li > .btn { grid-column: 1 / -1; justify-content: center; } }
+@media (max-width: 900px) { .ox-split { grid-template-columns: minmax(0, 1fr); } .ox-sticky { position: static; } }
