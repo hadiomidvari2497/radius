@@ -48,7 +48,7 @@ function writeAuditEvent(array $event): void
     $targetType = isset($event['target_type']) ? mb_substr((string) $event['target_type'], 0, 80) : null;
     $targetId = isset($event['target_id']) ? mb_substr((string) $event['target_id'], 0, 100) : null;
     $result = in_array(($event['result'] ?? 'success'), ['success', 'failure', 'denied'], true) ? $event['result'] : 'success';
-    $source = in_array(($event['source'] ?? 'panel'), ['panel', 'api', 'system', 'cron'], true) ? $event['source'] : 'panel';
+    $source = in_array(($event['source'] ?? 'panel'), ['panel', 'api', 'system', 'cron', 'telegram'], true) ? $event['source'] : 'panel';
     $details = isset($event['details']) ? json_encode(auditSanitizeValue($event['details']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null;
     $before = isset($event['before']) ? json_encode(auditSanitizeValue($event['before']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null;
     $after = isset($event['after']) ? json_encode(auditSanitizeValue($event['after']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null;
