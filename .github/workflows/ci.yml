@@ -215,6 +215,8 @@ jobs:
         run: php tests/radius_simultaneous_use_test.php
       - name: Run security hardening regression checks
         run: php tests/security_hardening_test.php
+      - name: Run Telegram admin regression checks
+        run: php tests/telegram_admin_static_test.php
 
   build:
     name: Build & Artifact
