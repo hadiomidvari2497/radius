@@ -406,7 +406,7 @@ foreach ($plans as $planSummary) {
                                             <?php foreach ($p['usage_accounts'] as $usedAccount): ?>
                                                 <a class="plan-account-link" href="<?php echo APP_BASE_URL; ?>/pages/account_detail.php?id=<?php echo (int) $usedAccount['id']; ?>">
                                                     <span class="plan-account-avatar"><?php echo e(mb_substr($usedAccount['username'], 0, 1)); ?></span>
-                                                    <span class="plan-account-copy"><strong><?php echo e($usedAccount['username']); ?></strong><?php if (!empty($usedAccount['full_name'])): ?><small><?php echo e($usedAccount['full_name']); ?></small><?php endif; ?></span>
+                                                    <span class="plan-account-copy"><strong><?php echo e($usedAccount['username']); ?></strong><?php if (!empty($usedAccount['full_name'])): ?><small><?php echo e($usedAccount['full_name']); ?></small><?php endif; ?><?php if (!empty($usedAccount['mobile'])): ?><small><?php echo e($usedAccount['mobile']); ?></small><?php endif; ?></span>
                                                     <span class="plan-account-arrow">↗</span>
                                                 </a>
                                             <?php endforeach; ?>
