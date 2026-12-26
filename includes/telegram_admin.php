@@ -1,0 +1,210 @@
+<?php
+/**
+ * Telegram administration entry points.
+ * Every update is authorized against the MFA-verified Telegram chat binding.
+ */
+require_once __DIR__ . '/mfa.php';
+require_once __DIR__ . '/account_helpers.php';
+require_once __DIR__ . '/audit_log.php';
+
+function telegramAdminApi(string $method, array $payload): array
+{
+    $cfg = telegramBotConfig();
+    if ($cfg['token'] === '') return ['ok' => false, 'error' => 'ربات تنظیم نشده است.'];
+    $url = 'https://api.telegram.org/bot' . rawurlencode($cfg['token']) . '/' . $method;
+    $ctx = stream_context_create(['http' => [
+        'method' => 'POST',
+        'header' => "Content-Type: application/json\r\n",
+        'content' => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        'timeout' => 8,
+        'ignore_errors' => true,
+    ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+    $raw = @file_get_contents($url, false, $ctx);
+    $data = $raw !== false ? json_decode($raw, true) : null;
+    return is_array($data) && !empty($data['ok'])
+        ? ['ok' => true, 'result' => $data['result'] ?? null]
+        : ['ok' => false, 'error' => is_array($data) ? (string)($data['description'] ?? 'Telegram API error') : 'ارتباط با تلگرام برقرار نشد.'];
+}
+
+function telegramAdminSend(int|string $chatId, string $text, ?array $keyboard = null): void
+{
+    $payload = ['chat_id' => (string)$chatId, 'text' => $text, 'disable_web_page_preview' => true];
+    if ($keyboard !== null) $payload['reply_markup'] = ['inline_keyboard' => $keyboard];
+    $r = telegramAdminApi('sendMessage', $payload);
+    if (!$r['ok']) error_log('HD Radius Telegram admin send failed: ' . $r['error']);
+}
+
+function telegramAdminIdentity(string $chatId): ?array
+{
+    $stmt = getPanelDB()->prepare(
+        'SELECT pu.id, pu.username, pu.full_name, r.name AS role_name
+         FROM panel_user_mfa m
+         JOIN panel_users pu ON pu.id = m.user_id
+         JOIN roles r ON r.id = pu.role_id
+         WHERE m.telegram_chat_id = :chat AND m.telegram_enabled = 1 AND pu.is_active = 1
+         LIMIT 1'
+    );
+    $stmt->execute(['chat' => $chatId]);
+    return $stmt->fetch() ?: null;
+}
+
+function telegramAdminAudit(array $user, string $action, string $targetType = 'telegram', ?string $targetId = null, array $details = []): void
+{
+    writeAuditEvent([
+        'actor_id' => (int)$user['id'],
+        'actor_username' => (string)$user['username'],
+        'actor_role' => (string)$user['role_name'],
+        'action' => $action,
+        'target_type' => $targetType,
+        'target_id' => $targetId,
+        'result' => 'success',
+        'source' => 'telegram',
+        'details' => $details,
+    ]);
+}
+
+function telegramAdminStateSet(string $chatId, int $userId, string $state, array $data = []): void
+{
+    getPanelDB()->prepare(
+        'INSERT INTO telegram_admin_state (chat_id,user_id,state_key,state_data,expires_at)
+         VALUES (:chat,:uid,:state,:data,DATE_ADD(NOW(),INTERVAL 5 MINUTE))
+         ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),state_key=VALUES(state_key),
+             state_data=VALUES(state_data),expires_at=VALUES(expires_at)'
+    )->execute(['chat' => $chatId, 'uid' => $userId, 'state' => $state,
+        'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+}
+
+function telegramAdminStateGet(string $chatId, int $userId): ?array
+{
+    $q = getPanelDB()->prepare('SELECT state_key,state_data FROM telegram_admin_state WHERE chat_id=:chat AND user_id=:uid AND expires_at>NOW()');
+    $q->execute(['chat' => $chatId, 'uid' => $userId]);
+    $row = $q->fetch();
+    if (!$row) return null;
+    $data = json_decode((string)($row['state_data'] ?? '{}'), true);
+    return ['state' => (string)$row['state_key'], 'data' => is_array($data) ? $data : []];
+}
+
+function telegramAdminStateClear(string $chatId): void
+{
+    getPanelDB()->prepare('DELETE FROM telegram_admin_state WHERE chat_id=:chat')->execute(['chat' => $chatId]);
+}
+
+function telegramAdminMenu(string $chatId, array $user): void
+{
+    $role = $user['role_name'] === 'admin' ? 'مدیر سیستم' : 'ریسلر';
+    $name = $user['full_name'] ?: $user['username'];
+    telegramAdminSend($chatId, "سلام {$name} 👋\nپنل مدیریتی HD Radius\nنقش: {$role}\n\nعملیات موردنظر را انتخاب کنید:", [
+        [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 آخرین اکانت‌ها', 'callback_data' => 'adm:accounts']],
+        [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']],
+        [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']],
+        [['text' => '❔ راهنما', 'callback_data' => 'adm:help']],
+    ]);
+}
+
+function telegramAdminStats(string $chatId, array $user): void
+{
+    $db = getPanelDB();
+    $where = isAdmin() ? '1=1' : 'owner_id=:uid';
+    $q = $db->prepare("SELECT COUNT(*) total, SUM(status='active') active, SUM(plan_expires_at IS NOT NULL AND plan_expires_at<NOW()) expired FROM accounts WHERE {$where}");
+    $q->execute(isAdmin() ? [] : ['uid' => (int)$user['id']]);
+    $r = $q->fetch() ?: [];
+    $total = (int)($r['total'] ?? 0);
+    $active = (int)($r['active'] ?? 0);
+    $expired = (int)($r['expired'] ?? 0);
+    telegramAdminSend($chatId, "📊 آمار اکانت‌های شما\n\nکل اکانت‌ها: {$total}\nفعال: {$active}\nمنقضی: {$expired}", [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+    telegramAdminAudit($user, 'telegram.dashboard_viewed');
+}
+
+function telegramAdminAccounts(string $chatId, array $user, string $search = ''): void
+{
+    $db = getPanelDB();
+    $where = isAdmin() ? '1=1' : 'a.owner_id=:uid';
+    $params = isAdmin() ? [] : ['uid' => (int)$user['id']];
+    if ($search !== '') {
+        $where .= ' AND (a.username LIKE :q1 OR a.full_name LIKE :q2 OR a.mobile LIKE :q3)';
+        $params['q1'] = '%' . $search . '%';
+        $params['q2'] = '%' . $search . '%';
+        $params['q3'] = '%' . $search . '%';
+    }
+    $q = $db->prepare(
+        "SELECT a.id,a.username,a.full_name,a.status,a.plan_expires_at,p.name plan_name
+         FROM accounts a LEFT JOIN plans p ON p.id=a.plan_id
+         WHERE {$where} ORDER BY a.created_at DESC LIMIT 8"
+    );
+    $q->execute($params);
+    $rows = $q->fetchAll();
+    if (!$rows) {
+        telegramAdminSend($chatId, 'اکانتی پیدا نشد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+        return;
+    }
+    $lines = ['👥 اکانت‌ها:'];
+    foreach ($rows as $a) {
+        $expiry = $a['plan_expires_at'] ? date('Y/m/d', strtotime($a['plan_expires_at'])) : 'بدون انقضا';
+        $plan = $a['plan_name'] ?: 'بدون پلن';
+        $lines[] = "• {$a['username']} | {$plan} | {$expiry}";
+    }
+    telegramAdminSend($chatId, implode("\n", $lines), [
+        [['text' => '🔎 جست‌وجو', 'callback_data' => 'adm:search'], ['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']],
+    ]);
+    telegramAdminAudit($user, 'telegram.accounts_listed', 'account', null, ['search_used' => $search !== '']);
+}
+
+function telegramAdminHandleUpdate(array $update): void
+{
+    $message = $update['message'] ?? null;
+    $callback = $update['callback_query'] ?? null;
+    $chat = is_array($message) ? ($message['chat'] ?? []) : (is_array($callback) ? ($callback['message']['chat'] ?? []) : []);
+    $from = is_array($message) ? ($message['from'] ?? []) : (is_array($callback) ? ($callback['from'] ?? []) : []);
+    $chatId = (string)($chat['id'] ?? '');
+    $fromId = (string)($from['id'] ?? '');
+    if (($chat['type'] ?? '') !== 'private' || $chatId === '' || $chatId !== $fromId) return;
+
+    $text = trim((string)($message['text'] ?? ''));
+    if ($text !== '' && preg_match('/^\/start\s+([a-f0-9]{32})$/', $text, $m)) {
+        mfaHandleTelegramLinkStart($m[1], $chatId);
+        return;
+    }
+
+    $user = telegramAdminIdentity($chatId);
+    if (!$user) {
+        if ($text === '/start' || $text === '/menu') telegramAdminSend($chatId, 'برای استفاده مدیریتی، ابتدا تلگرام را از بخش امنیت حساب پنل HD Radius متصل و تأیید کنید.');
+        if (is_array($callback)) telegramAdminApi('answerCallbackQuery', ['callback_query_id' => (string)$callback['id'], 'text' => 'ابتدا تلگرام را به حساب پنل متصل کنید.', 'show_alert' => true]);
+        return;
+    }
+
+    if (is_array($callback)) {
+        $callbackId = (string)($callback['id'] ?? '');
+        $action = (string)($callback['data'] ?? '');
+        telegramAdminApi('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+        if ($action === 'adm:menu') telegramAdminMenu($chatId, $user);
+        elseif ($action === 'adm:stats') telegramAdminStats($chatId, $user);
+        elseif ($action === 'adm:accounts') telegramAdminAccounts($chatId, $user);
+        elseif ($action === 'adm:search') {
+            telegramAdminStateSet($chatId, (int)$user['id'], 'search');
+            telegramAdminSend($chatId, 'نام کاربری، نام یا شماره موبایل را ارسال کنید. برای لغو /cancel را بفرستید.');
+        } elseif ($action === 'adm:create' || $action === 'adm:renew') {
+            telegramAdminSend($chatId, 'این عملیات در مرحله بعدی فعال می‌شود؛ ابتدا هسته مشترک عملیات و فرم‌های Mini App پیاده‌سازی می‌شوند.');
+        } elseif ($action === 'adm:help') {
+            telegramAdminSend($chatId, 'از منوی ربات برای مشاهده آمار، فهرست اکانت‌ها و جست‌وجو استفاده کنید. عملیات تغییردهنده پس از پیاده‌سازی با تأیید نهایی انجام خواهند شد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+        }
+        return;
+    }
+
+    if ($text === '/cancel') {
+        telegramAdminStateClear($chatId);
+        telegramAdminMenu($chatId, $user);
+        return;
+    }
+    if ($text === '/start' || $text === '/menu') {
+        telegramAdminStateClear($chatId);
+        telegramAdminMenu($chatId, $user);
+        return;
+    }
+    $state = telegramAdminStateGet($chatId, (int)$user['id']);
+    if ($state && $state['state'] === 'search' && $text !== '') {
+        telegramAdminStateClear($chatId);
+        telegramAdminAccounts($chatId, $user, mb_substr($text, 0, 80));
+        return;
+    }
+    if ($text !== '') telegramAdminSend($chatId, 'برای مشاهده فرمان‌ها /menu را ارسال کنید.');
+}
