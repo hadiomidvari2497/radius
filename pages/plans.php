@@ -267,7 +267,7 @@ foreach ($plans as $planSummary) {
             </div>
             <?php if (canManagePlans()): ?>
                 <button class="btn btn-primary plans-create-btn" type="button" data-modal-open="modal-create-plan">
-                    <span class="plans-create-icon"><?php echo <span class="plans-plus-symbol">＋</span>; ?></span>
+                    <span class="plans-create-icon"><span class="plans-plus-symbol">＋</span></span>
                     <?php echo __('add_plan'); ?>
                 </button>
             <?php endif; ?>
@@ -421,7 +421,7 @@ foreach ($plans as $planSummary) {
                                         <?php echo csrfField(); ?>
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="plan_id" value="<?php echo (int) $p['id']; ?>">
-                                        <button type="submit" class="btn btn-danger btn-sm" aria-label="<?php echo e(__('delete')); ?>" title="<?php echo e(__('delete')); ?>"><?php echo <span class="plan-delete-symbol">×</span>; ?></button>
+                                        <button type="submit" class="btn btn-danger btn-sm" aria-label="<?php echo e(__('delete')); ?>" title="<?php echo e(__('delete')); ?>"><span class="plan-delete-symbol">×</span></button>
                                     </form>
                                 <?php else: ?>
                                     <span class="plan-read-only"><?php echo e($planUi['read_only']); ?></span>
