@@ -4,7 +4,6 @@
  * Every update is authorized against the MFA-verified Telegram chat binding.
  */
 require_once __DIR__ . '/mfa.php';
-require_once __DIR__ . '/account_helpers.php';
 require_once __DIR__ . '/audit_log.php';
 
 function telegramAdminApi(string $method, array $payload): array
@@ -104,9 +103,10 @@ function telegramAdminMenu(string $chatId, array $user): void
 function telegramAdminStats(string $chatId, array $user): void
 {
     $db = getPanelDB();
-    $where = isAdmin() ? '1=1' : 'owner_id=:uid';
+    $isAdmin = ($user['role_name'] ?? '') === 'admin';
+    $where = $isAdmin ? '1=1' : 'owner_id=:uid';
     $q = $db->prepare("SELECT COUNT(*) total, SUM(status='active') active, SUM(plan_expires_at IS NOT NULL AND plan_expires_at<NOW()) expired FROM accounts WHERE {$where}");
-    $q->execute(isAdmin() ? [] : ['uid' => (int)$user['id']]);
+    $q->execute($isAdmin ? [] : ['uid' => (int)$user['id']]);
     $r = $q->fetch() ?: [];
     $total = (int)($r['total'] ?? 0);
     $active = (int)($r['active'] ?? 0);
@@ -118,8 +118,9 @@ function telegramAdminStats(string $chatId, array $user): void
 function telegramAdminAccounts(string $chatId, array $user, string $search = ''): void
 {
     $db = getPanelDB();
-    $where = isAdmin() ? '1=1' : 'a.owner_id=:uid';
-    $params = isAdmin() ? [] : ['uid' => (int)$user['id']];
+    $isAdmin = ($user['role_name'] ?? '') === 'admin';
+    $where = $isAdmin ? '1=1' : 'a.owner_id=:uid';
+    $params = $isAdmin ? [] : ['uid' => (int)$user['id']];
     if ($search !== '') {
         $where .= ' AND (a.username LIKE :q1 OR a.full_name LIKE :q2 OR a.mobile LIKE :q3)';
         $params['q1'] = '%' . $search . '%';
