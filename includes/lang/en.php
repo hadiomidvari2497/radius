@@ -829,4 +829,20 @@ return [
 
     'dash_upload_label' => 'Upload',
     'dash_download_label' => 'Download',
+
+    'dx_accounts_state' => 'Account status',
+    'dx_attention' => 'Needs attention',
+    'dx_online_now' => 'users online',
+    'dx_trend' => 'Trend since you opened this page',
+    'dx_collecting' => 'Collecting samples…',
+    'dx_total_traffic' => 'Total recorded usage',
+    'dx_quota' => 'Account quota',
+    'dx_unlimited' => 'Unlimited',
+    'dx_days' => ':n days left',
+    'dx_today' => 'Ends today',
+    'dx_used' => ':n% used',
+    'dx_and_more' => 'and :n more',
+    'dx_week' => 'New accounts, 7 days',
+    'dx_accounts' => 'Accounts',
+    'dx_bulk' => 'Bulk create',
 ];
