@@ -1,0 +1,50 @@
+/* pages/bulk_create.php — colours come from the panel theme variables. */
+.bx [hidden] { display: none !important; }
+.bx h2, .bx h3, .bx p, .bx ul { margin: 0; padding: 0; }
+.bx ul { list-style: none; }
+.bx p, .bx small { color: var(--text-muted); font-size: .8rem; }
+.bx h3 { font-size: .98rem; margin-bottom: 12px; }
+.bx-panel { padding: 20px; margin-bottom: 14px; min-width: 0; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.bx-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.bx-mode { border: 0; margin: 0; padding: 0; min-width: 0; }
+.bx-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.bx-modes button { text-align: start; font: inherit; cursor: pointer; padding: 14px 18px; color: var(--text-primary); background: var(--bg-card); border: 2px solid var(--glass-border); border-radius: var(--radius-md); }
+.bx-modes button small { display: block; }
+.bx-modes button[aria-selected="true"] { border-color: var(--accent-1); background: color-mix(in srgb, var(--accent-1) 16%, var(--bg-card)); }
+.bx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; }
+.bx-grid label > span { display: block; margin-bottom: 5px; font-size: .8rem; color: var(--text-secondary); }
+.bx-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; font-size: .86rem; }
+.bx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bx .bx-count { width: 130px; font-size: 1.3rem; font-weight: 800; text-align: center; }
+.bx details { margin-top: 14px; }
+.bx summary { cursor: pointer; font-size: .86rem; color: var(--text-secondary); margin-bottom: 10px; }
+.bx-drop { display: block; margin: 12px 0; padding: 18px; text-align: center; cursor: pointer; color: var(--text-secondary); border: 2px dashed var(--glass-border-strong); border-radius: var(--radius-md); }
+.bx-drop input { display: block; margin: 8px auto 0; max-width: 100%; }
+.bx textarea { font-family: var(--font-mono); }
+.bx .bx-problems { color: var(--danger); font-size: .8rem; margin-top: 8px; }
+
+.bx-summary { position: sticky; top: 90px; text-align: center; }
+.bx-total { display: block; font-size: 3.6rem; line-height: 1.1; }
+.bx .bx-sample { margin: 14px 0; padding: 10px; min-height: 40px; font: .8rem var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent-1) 10%, transparent); }
+.bx .bx-warning { color: var(--warning); margin: 8px 0; }
+.bx-summary .btn { width: 100%; justify-content: center; margin-top: 8px; }
+
+.bx-result { border-color: var(--success); }
+.bx-result header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.bx-result header .form-control { width: min(240px, 100%); }
+.bx .bx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px; margin-top: 14px; max-height: 420px; overflow: auto; }
+.bx-cards li { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px dashed var(--glass-border-strong); border-radius: var(--radius-md); }
+.bx-cards b { display: block; font-family: var(--font-mono); overflow-wrap: anywhere; text-align: start; }
+.bx-cards span { font-size: .76rem; color: var(--text-secondary); }
+
+@media (max-width: 900px) { .bx-layout { grid-template-columns: minmax(0, 1fr); } .bx-summary { position: static; } }
+@media (max-width: 520px) { .bx-modes { grid-template-columns: 1fr; } .bx-panel { padding: 16px; } }
+
+@media print {
+    body * { visibility: hidden; }
+    .bx-cards, .bx-cards * { visibility: visible; color: #000 !important; }
+    .bx .bx-cards { position: absolute; inset: 0 0 auto; max-height: none; overflow: visible; grid-template-columns: repeat(3, 1fr); }
+    .bx-cards li { border-color: #000; break-inside: avoid; }
+    .bx-cards button { display: none; }
+    .bx-result, .bx-panel { backdrop-filter: none; box-shadow: none; transform: none; }
+}

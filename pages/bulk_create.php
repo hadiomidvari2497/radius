@@ -219,6 +219,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
     $defaultPlanId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
     if ($defaultPlanId && !canUsePlan($defaultPlanId)) redirectWithMessage(APP_BASE_URL . '/pages/bulk_create.php', __('plan_not_available'), 'error');
     $success = 0; $fail = 0; $errors = [];
+    @set_time_limit(0);
+    $ownGroupIds = array_map('intval', array_column($groups, 'id'));
+    if ($defaultGroupId && !in_array($defaultGroupId, $ownGroupIds, true)) $defaultGroupId = null;
     $createdAccounts = [];
 
     if ($mode === 'generate') {
@@ -236,6 +239,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
         for ($i = 0; $i < $count; $i++) {
             $username = generateUsername($prefix, $useNumber, $digits, $start, $i);
             $password = generatePassword($passType, $passLen);
+
+            if (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) {
+                $fail++;
+                $errors[] = __('bulk_create_invalid_username', ['line' => $i + 1, 'username' => $username]);
+                continue;
+            }
 
             $quota = checkUserQuota();
             if (!$quota['allowed']) {
@@ -332,6 +341,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
             $groupId = !empty($parts[4]) ? (int)$parts[4] : $defaultGroupId;
             $planId = !empty($parts[5]) ? (int)$parts[5] : $defaultPlanId;
             $note = trim($parts[6] ?? '');
+            // گروه باید متعلق به خود کاربر پنل باشد
+            if ($groupId && !in_array($groupId, $ownGroupIds, true)) $groupId = $defaultGroupId;
 
             if ($username === '' || $password === '') {
                 $fail++;
@@ -439,345 +450,137 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrf($_POST['csrf_token'] ?? 
     $_SESSION['bulk_created_accounts'] = $createdAccounts;
 }
 
+$quota = checkUserQuota();
+$remainingQuota = (!isAdmin() && $quota['quota'] !== null) ? max(0, (int) $quota['quota'] - (int) $quota['used']) : null;
+$asset = static function (string $path): string {
+    return e(APP_BASE_URL . '/' . $path . '?v=' . (int) @filemtime(__DIR__ . '/../' . $path));
+};
+
 require_once __DIR__ . '/../includes/layout_header.php';
 ?>
+<link rel="stylesheet" href="<?php echo $asset('assets/css/bulk.css'); ?>">
+<div class="bx">
+    <?php if ($message): ?><div class="alert alert-<?php echo $messageType; ?>"><?php echo $message; ?></div><?php endif; ?>
 
-<div class="card animate-fade-in">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title"><?php echo __('bulk_create_accounts'); ?></h2>
-            <div class="card-subtitle"><?php echo __('bulk_create_subtitle'); ?></div>
+    <?php if (!empty($createdAccounts)): ?>
+    <section class="bx-panel bx-result">
+        <header>
+            <div>
+                <h2><?php echo __('created_accounts_credentials'); ?></h2>
+                <p><?php echo __('credentials_modal_subtitle', ['count' => count($createdAccounts)]); ?></p>
+            </div>
+            <input type="search" id="bx-search" class="form-control" placeholder="<?php echo __e('search_placeholder'); ?>" aria-label="<?php echo __e('search_placeholder'); ?>">
+        </header>
+        <div class="bx-row">
+            <form method="POST" class="bx-row">
+                <?php echo csrfField(); ?>
+                <button class="btn btn-success btn-sm" name="download_format" value="xlsx"><?php echo __('download_xlsx'); ?></button>
+                <button class="btn btn-secondary btn-sm" name="download_format" value="csv"><?php echo __('download_csv'); ?></button>
+            </form>
+            <button type="button" class="btn btn-secondary btn-sm" id="bx-copy-all" data-done="<?php echo __e('bulk_create_copied'); ?>"><?php echo __('copy_all'); ?></button>
+            <button type="button" class="btn btn-primary btn-sm" id="bx-print"><?php echo __('bx_print_cards'); ?></button>
         </div>
-    </div>
-    <?php if ($message): ?><div class="alert alert-<?php echo $messageType; ?>" style="margin:16px 20px 0;"><?php echo $message; ?></div><?php endif; ?>
+        <ul class="bx-cards">
+            <?php foreach ($createdAccounts as $acc): ?>
+            <li data-user="<?php echo e($acc['username']); ?>" data-pass="<?php echo e($acc['password']); ?>" data-search="<?php echo e(mb_strtolower($acc['username'] . ' ' . $acc['full_name'])); ?>">
+                <div><small><?php echo __('username'); ?></small><b dir="ltr"><?php echo e($acc['username']); ?></b></div>
+                <div><small><?php echo __('password'); ?></small><b dir="ltr"><?php echo e($acc['password']); ?></b></div>
+                <?php if ($acc['plan_name']): ?><span><?php echo e($acc['plan_name']); ?></span><?php endif; ?>
+                <button type="button" class="btn btn-secondary btn-sm bx-copy"><?php echo __('bulk_create_copy'); ?></button>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+    <?php endif; ?>
 
-    <div class="tabs" role="tablist" style="display:flex; gap:8px; border:1px solid var(--border); border-bottom:none; background:var(--bg-elevated); padding:8px 8px 0; margin:16px 20px 0; border-radius:var(--radius) var(--radius) 0 0;">
-        <button role="tab" class="tablink" data-tab="csv" aria-selected="false" style="flex:1; padding:12px 16px; background:var(--bg-card); border:1px solid var(--border); border-bottom:none; border-radius:var(--radius) var(--radius) 0 0; margin-bottom:-1px; font-size:0.9rem; font-weight:600; color:var(--text-secondary); cursor:pointer; transition:all 0.2s;"><?php echo __('bulk_csv_mode'); ?></button>
-        <button role="tab" class="tablink active" data-tab="generate" aria-selected="true" style="flex:1; padding:12px 16px; background:linear-gradient(135deg, rgba(99,102,241,0.22), rgba(139,92,246,0.14)); border:1px solid rgba(99,102,241,0.55); border-bottom:none; border-radius:var(--radius) var(--radius) 0 0; margin-bottom:-1px; font-size:0.9rem; font-weight:700; color:#c7d2fe; cursor:pointer; transition:all 0.2s; box-shadow:0 -8px 24px -12px rgba(99,102,241,0.55);"><?php echo __('bulk_generate_mode'); ?></button>
-    </div>
-
-    <form method="POST" id="bulkForm" style="padding: 20px;">
+    <form method="POST" id="bx-form" class="bx-layout"
+          data-remaining="<?php echo $remainingQuota === null ? '' : $remainingQuota; ?>" data-ask="<?php echo __e('bx_confirm'); ?>">
         <?php echo csrfField(); ?>
-        <input type="hidden" name="mode" id="modeInput" value="generate">
+        <input type="hidden" name="mode" id="bx-mode" value="generate">
 
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label"><?php echo __('group'); ?> (<?php echo __('bulk_create_default_for_all'); ?>)</label>
-                <select name="group_id" class="form-control">
-                    <option value=""><?php echo __('no_group'); ?></option>
-                    <?php foreach ($groups as $g): ?>
-                        <option value="<?php echo $g['id']; ?>"><?php echo e($g['name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
+        <div class="bx-main">
+            <div class="bx-modes" role="tablist">
+                <button type="button" role="tab" data-mode="generate" aria-selected="true"><strong><?php echo __('bulk_generate_mode'); ?></strong><small><?php echo __('bx_generate_hint'); ?></small></button>
+                <button type="button" role="tab" data-mode="csv" aria-selected="false"><strong><?php echo __('bulk_csv_mode'); ?></strong><small><?php echo __('bx_csv_hint'); ?></small></button>
             </div>
-            <div class="form-group">
-                <label class="form-label"><?php echo __('plan'); ?> (<?php echo __('bulk_create_default_for_all'); ?>)</label>
-                <select name="plan_id" class="form-control">
-                    <option value=""><?php echo __('no_plan_label'); ?></option>
-                    <?php foreach ($plans as $p): ?>
-                        <option value="<?php echo $p['id']; ?>"><?php echo e($p['name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-        </div>
 
-        <!-- CSV Mode -->
-        <div id="tab-csv" class="tabpanel" role="tabpanel" style="display:none; animation:fadeIn 0.2s;">
-            <div class="form-group">
-                <label class="form-label"><?php echo __('accounts_list'); ?> <span class="text-muted">(<?php echo __('one_per_line'); ?>)</span></label>
-                <textarea name="accounts_list" class="form-control" rows="12" placeholder="<?php echo __('bulk_create_csv_placeholder'); ?>" style="font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;"></textarea>
-                <div class="form-hint"><?php echo __('bulk_create_csv_format'); ?> <code>username,password,full_name,mobile,group_id,plan_id,note</code><br>
-                <?php echo __('bulk_create_csv_optional_fields'); ?></div>
-            </div>
-        </div>
+            <section class="bx-panel">
+                <h3><?php echo __('bulk_create_default_for_all'); ?></h3>
+                <div class="bx-grid">
+                    <label><span><?php echo __('plan'); ?></span>
+                        <select name="plan_id" class="form-control">
+                            <option value=""><?php echo __('no_plan_label'); ?></option>
+                            <?php foreach ($plans as $p): ?><option value="<?php echo (int) $p['id']; ?>"><?php echo e($p['name']); ?></option><?php endforeach; ?>
+                        </select></label>
+                    <label><span><?php echo __('group'); ?></span>
+                        <select name="group_id" class="form-control">
+                            <option value=""><?php echo __('no_group'); ?></option>
+                            <?php foreach ($groups as $g): ?><option value="<?php echo (int) $g['id']; ?>"><?php echo e($g['name']); ?></option><?php endforeach; ?>
+                        </select></label>
+                </div>
+            </section>
 
-        <!-- Generate Mode -->
-        <div id="tab-generate" class="tabpanel" role="tabpanel" style="display:block; animation:fadeIn 0.2s;">
-            <fieldset style="border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
-                <legend style="font-weight:600; padding:0 8px;"><?php echo __('username_settings'); ?></legend>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label class="form-label"><?php echo __('prefix'); ?></label>
-                        <input type="text" name="prefix" class="form-control" value="user" required maxlength="32" placeholder="<?php echo e(__('bulk_create_prefix_placeholder')); ?>">
-                        <div class="form-hint"><?php echo __('bulk_create_prefix_hint'); ?></div>
+            <fieldset class="bx-mode" data-panel="generate">
+                <section class="bx-panel">
+                    <h3><?php echo __('username_settings'); ?></h3>
+                    <div class="bx-grid">
+                        <label><span><?php echo __('prefix'); ?></span><input type="text" name="prefix" class="form-control" dir="ltr" value="user" required maxlength="32" pattern="[a-zA-Z0-9_.\-]+"></label>
+                        <label><span><?php echo __('number_digits'); ?></span><input type="number" name="digits" class="form-control" value="4" min="1" max="6"></label>
+                        <label><span><?php echo __('start_number'); ?></span><input type="number" name="start" class="form-control" value="1" min="0" max="999999"></label>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                            <input type="checkbox" name="use_number" id="useNumber" checked onchange="toggleNumberFields()">
-                            <span><?php echo __('append_number'); ?></span>
-                        </label>
+                    <label class="bx-check"><input type="checkbox" name="use_number" checked> <?php echo __('append_number'); ?></label>
+                </section>
+                <section class="bx-panel">
+                    <h3><?php echo __('password_settings'); ?></h3>
+                    <div class="bx-grid">
+                        <label><span><?php echo __('password_type'); ?></span>
+                            <select name="pass_type" class="form-control">
+                                <option value="mixed"><?php echo __('pass_mixed'); ?></option>
+                                <option value="letters"><?php echo __('pass_letters'); ?></option>
+                                <option value="numbers"><?php echo __('pass_numbers'); ?></option>
+                            </select></label>
+                        <label><span><?php echo __('password_length'); ?></span><input type="number" name="pass_len" class="form-control" value="10" min="6" max="32"></label>
                     </div>
-                </div>
-                <div class="form-row" id="numberFields">
-                    <div class="form-group">
-                        <label class="form-label"><?php echo __('number_digits'); ?></label>
-                        <input type="number" name="digits" class="form-control" value="4" min="1" max="6">
-                        <div class="form-hint"><?php echo __('bulk_create_digits_hint'); ?></div>
+                </section>
+                <section class="bx-panel">
+                    <h3><?php echo __('count'); ?></h3>
+                    <div class="bx-row">
+                        <input type="number" name="count" class="form-control bx-count" value="10" min="1" max="5000" required aria-label="<?php echo __e('count'); ?>">
+                        <?php foreach ([10, 50, 100, 500] as $n): ?><button type="button" class="btn btn-secondary btn-sm" data-count="<?php echo $n; ?>"><?php echo $n; ?></button><?php endforeach; ?>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label"><?php echo __('start_number'); ?></label>
-                        <input type="number" name="start" class="form-control" value="1" min="0" max="999999">
-                        <div class="form-hint"><?php echo __('bulk_create_start_hint'); ?></div>
-                    </div>
-                </div>
-                <div class="form-group" style="margin-top:8px;">
-                    <label class="form-label"><?php echo __('preview'); ?></label>
-                    <div id="usernamePreview" class="form-control" style="background:var(--surface); cursor:default; font-family:var(--font-mono);"></div>
-                </div>
+                    <details>
+                        <summary><?php echo __('bx_shared_info'); ?></summary>
+                        <div class="bx-grid">
+                            <label><span><?php echo __('full_name'); ?></span><input type="text" name="full_name" class="form-control"></label>
+                            <label><span><?php echo __('mobile'); ?></span><input type="text" name="mobile" class="form-control"></label>
+                            <label><span><?php echo __('note'); ?></span><input type="text" name="note" class="form-control" value="<?php echo __e('bulk_create_default_note'); ?>"></label>
+                        </div>
+                    </details>
+                </section>
             </fieldset>
 
-            <fieldset style="border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
-                <legend style="font-weight:600; padding:0 8px;"><?php echo __('password_settings'); ?></legend>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label class="form-label"><?php echo __('password_type'); ?></label>
-                        <select name="pass_type" class="form-control" id="passType">
-                            <option value="mixed"><?php echo __('pass_mixed'); ?></option>
-                            <option value="letters"><?php echo __('pass_letters'); ?></option>
-                            <option value="numbers"><?php echo __('pass_numbers'); ?></option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label"><?php echo __('password_length'); ?></label>
-                        <input type="number" name="pass_len" class="form-control" value="10" min="6" max="32">
-                    </div>
-                </div>
-                <div class="form-group" style="margin-top:8px;">
-                    <label class="form-label"><?php echo __('preview'); ?></label>
-                    <div id="passwordPreview" class="form-control" style="background:var(--surface); cursor:default; font-family:var(--font-mono);"></div>
-                </div>
+            <fieldset class="bx-mode" data-panel="csv" hidden disabled>
+                <section class="bx-panel">
+                    <h3><?php echo __('accounts_list'); ?></h3>
+                    <p><code dir="ltr">username,password,full_name,mobile,group_id,plan_id,note</code><br><?php echo __('bulk_create_csv_optional_fields'); ?></p>
+                    <label class="bx-drop"><?php echo __('bx_drop'); ?><input type="file" id="bx-file" accept=".csv,.txt,text/csv,text/plain"></label>
+                    <textarea name="accounts_list" class="form-control" dir="ltr" rows="11" required placeholder="ali,Secret123,Ali Rezaei,0912..."></textarea>
+                    <ul class="bx-problems" id="bx-problems"></ul>
+                </section>
             </fieldset>
-
-            <div class="form-row">
-                <div class="form-group">
-                    <label class="form-label"><?php echo __('count'); ?></label>
-                    <input type="number" name="count" class="form-control" value="10" min="1" max="5000" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label"><?php echo __('full_name'); ?> (<?php echo __('bulk_create_shared'); ?>)</label>
-                    <input type="text" name="full_name" class="form-control" placeholder="<?php echo e(__('bulk_create_optional_for_all')); ?>">
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="form-group">
-                    <label class="form-label"><?php echo __('mobile'); ?> (<?php echo __('bulk_create_shared'); ?>)</label>
-                    <input type="text" name="mobile" class="form-control" placeholder="<?php echo e(__('bulk_create_optional_for_all')); ?>">
-                </div>
-                <div class="form-group">
-                    <label class="form-label"><?php echo __('note'); ?></label>
-                    <input type="text" name="note" class="form-control" value="<?php echo e(__('bulk_create_default_note')); ?>">
-                </div>
-            </div>
         </div>
 
-        <div class="btn-group">
-            <button type="submit" class="btn btn-primary"><?php echo __('create_account_label'); ?> (<?php echo __('bulk_create_accounts'); ?>)</button>
-            <button type="button" class="btn btn-secondary" onclick="resetForm()"><?php echo __('cancel'); ?></button>
-        </div>
+        <aside class="bx-panel bx-summary">
+            <h3><?php echo __('preview'); ?></h3>
+            <strong class="bx-total" id="bx-total">0</strong>
+            <span><?php echo __('bx_will_create'); ?></span>
+            <ul class="bx-sample" id="bx-sample" dir="ltr"></ul>
+            <?php if ($remainingQuota !== null): ?><p><?php echo __('bx_quota_left', ['n' => $remainingQuota]); ?></p><?php endif; ?>
+            <p class="bx-warning" id="bx-warning" role="status" data-number="<?php echo __e('bx_need_number'); ?>" data-quota="<?php echo __e('bx_over_quota'); ?>"></p>
+            <button type="submit" class="btn btn-primary" id="bx-submit"><?php echo __('create_account_label'); ?></button>
+        </aside>
     </form>
 </div>
-
-<?php if (!empty($createdAccounts)): ?>
-<div class="modal-backdrop" id="credentialsModal" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:3000; padding:20px;">
-    <div class="modal-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); width:min(1100px, 100%); max-height:90vh; display:flex; flex-direction:column; animation:fadeIn 0.3s;">
-        <div class="modal-header" style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 24px; border-bottom:1px solid var(--border);">
-            <div>
-                <h3 style="margin:0; font-size:1.15rem;"><?php echo __('created_accounts_credentials'); ?></h3>
-                <p style="margin:4px 0 0; color:var(--text-secondary); font-size:0.85rem;"><?php echo __('credentials_modal_subtitle', ['count' => count($createdAccounts)]); ?></p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="closeCredentialsModal()"><?php echo __('close'); ?></button>
-        </div>
-        <div class="modal-actions" style="display:flex; gap:10px; flex-wrap:wrap; padding:16px 24px; border-bottom:1px solid var(--border);">
-            <button type="button" class="btn btn-success btn-sm" onclick="downloadCredentials('csv')"><?php echo __('download_csv'); ?></button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="downloadCredentials('xlsx')"><?php echo __('download_xlsx'); ?></button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="copyAllCredentials()"><?php echo __('copy_all'); ?></button>
-            <span style="flex:1;"></span>
-            <input type="text" id="credentialsSearch" class="form-control" style="width:220px; padding:6px 10px;" placeholder="<?php echo __('search_placeholder'); ?>" oninput="filterCredentials()">
-        </div>
-        <div class="modal-body" style="overflow:auto; padding:0 24px 24px;">
-            <table class="data-table" style="margin:0;">
-                <thead>
-                    <tr><th><?php echo __('username'); ?></th><th><?php echo __('password'); ?></th><th><?php echo __('full_name_label'); ?></th><th><?php echo __('mobile_label'); ?></th><th><?php echo __('group'); ?></th><th><?php echo __('plan'); ?></th></tr>
-                </thead>
-                <tbody id="credentialsBody">
-                    <?php foreach ($createdAccounts as $acc): ?>
-                    <tr class="credential-row" data-search="<?php echo e(strtolower($acc['username'] . ' ' . $acc['password'] . ' ' . $acc['full_name'])); ?>">
-                        <td class="mono"><?php echo e($acc['username']); ?></td>
-                        <td class="mono">
-                            <span class="password-text"><?php echo e($acc['password']); ?></span>
-                            <button type="button" class="btn btn-secondary btn-xs" style="margin-left:6px;" onclick="copyToClipboard('<?php echo e($acc['password']); ?>', this)"><?php echo __('bulk_create_copy'); ?></button>
-                        </td>
-                        <td><?php echo e($acc['full_name']); ?></td>
-                        <td><?php echo e($acc['mobile']); ?></td>
-                        <td><?php echo e($acc['group_name']); ?></td>
-                        <td><?php echo e($acc['plan_name']); ?></td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
-
-<script>
-const createdAccounts = <?php echo json_encode($createdAccounts ?? [], JSON_UNESCAPED_UNICODE); ?>;
-const copiedText = <?php echo json_encode(__('bulk_create_copied'), JSON_UNESCAPED_UNICODE); ?>;
-const tabs = document.querySelectorAll('.tablink');
-const panels = document.querySelectorAll('.tabpanel');
-const modeInput = document.getElementById('modeInput');
-
-tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-        tabs.forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
-        panels.forEach(p => p.style.display = 'none');
-        tab.classList.add('active');
-        tab.setAttribute('aria-selected', 'true');
-        document.getElementById('tab-' + tab.dataset.tab).style.display = 'block';
-        modeInput.value = tab.dataset.tab;
-        updateTabStyles();
-    });
-});
-
-function updateTabStyles() {
-    tabs.forEach(tab => {
-        const active = tab.classList.contains('active');
-        if (active) {
-            tab.style.background = 'linear-gradient(135deg, rgba(99,102,241,0.22), rgba(139,92,246,0.14))';
-            tab.style.borderColor = 'rgba(99,102,241,0.55)';
-            tab.style.color = '#c7d2fe';
-            tab.style.boxShadow = '0 -8px 24px -12px rgba(99,102,241,0.55)';
-        } else {
-            tab.style.background = 'rgba(30, 41, 59, 0.7)';
-            tab.style.borderColor = 'var(--border)';
-            tab.style.color = 'var(--text-secondary)';
-            tab.style.boxShadow = 'none';
-        }
-    });
-}
-
-updateTabStyles();
-
-function toggleNumberFields() {
-    const show = document.getElementById('useNumber').checked;
-    document.getElementById('numberFields').style.display = show ? 'flex' : 'none';
-    updatePreviews();
-}
-
-function updatePreviews() {
-    const prefix = document.querySelector('input[name="prefix"]').value || '';
-    const useNum = document.getElementById('useNumber').checked;
-    const digits = parseInt(document.querySelector('input[name="digits"]').value) || 4;
-    const start = parseInt(document.querySelector('input[name="start"]').value) || 1;
-    const passType = document.getElementById('passType').value;
-    const passLen = parseInt(document.querySelector('input[name="pass_len"]').value) || 10;
-
-    // Username preview (show first 3)
-    let unameHtml = '';
-    for (let i = 0; i < 3; i++) {
-        const num = useNum ? String(start + i).padStart(digits, '0') : '';
-        unameHtml += '<div>' + prefix + num + (i < 2 ? ' ...' : '') + '</div>';
-    }
-    document.getElementById('usernamePreview').innerHTML = unameHtml;
-
-    // Password preview
-    const chars = {
-        letters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
-        numbers: '0123456789',
-        mixed: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*'
-    }[passType];
-    let pass = '';
-    for (let i = 0; i < passLen; i++) pass += chars[Math.floor(Math.random() * chars.length)];
-    document.getElementById('passwordPreview').textContent = pass;
-}
-
-['input[name="prefix"]', 'input[name="digits"]', 'input[name="start"]', '#passType', 'input[name="pass_len"]', '#useNumber'].forEach(sel => {
-    document.querySelectorAll(sel).forEach(el => el.addEventListener('input', updatePreviews));
-});
-
-updatePreviews();
-
-function resetForm() {
-    document.getElementById('bulkForm').reset();
-    // Reset to generate tab (default)
-    document.querySelector('.tablink[data-tab="generate"]').click();
-    updatePreviews();
-}
-
-function openCredentialsModal() {
-    const modal = document.getElementById('credentialsModal');
-    if (modal) modal.style.display = 'flex';
-}
-
-function closeCredentialsModal() {
-    const modal = document.getElementById('credentialsModal');
-    if (modal) modal.style.display = 'none';
-}
-
-function filterCredentials() {
-    const q = (document.getElementById('credentialsSearch').value || '').toLowerCase();
-    document.querySelectorAll('.credential-row').forEach(row => {
-        row.style.display = (row.dataset.search || '').includes(q) ? '' : 'none';
-    });
-}
-
-function copyToClipboard(text, btn) {
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(() => {
-            if (btn) {
-                const original = btn.textContent;
-                btn.textContent = copiedText;
-                setTimeout(() => btn.textContent = original, 1500);
-            }
-        }).catch(() => fallbackCopy(text));
-    } else {
-        fallbackCopy(text);
-    }
-}
-
-function fallbackCopy(text) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
-    document.body.removeChild(ta);
-}
-
-function copyAllCredentials() {
-    let text = 'Username\tPassword\n';
-    createdAccounts.forEach(acc => {
-        text += acc.username + '\t' + acc.password + '\n';
-    });
-    copyToClipboard(text, null);
-}
-
-function downloadCredentials(format) {
-    const params = new URLSearchParams();
-    params.set('csrf_token', document.querySelector('input[name="csrf_token"]').value);
-    params.set('download_format', format);
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = window.location.href;
-    Object.entries(Object.fromEntries(params)).forEach(([k, v]) => {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = k;
-        input.value = v;
-        form.appendChild(input);
-    });
-    document.body.appendChild(form);
-    form.submit();
-}
-
-// Auto-open modal after successful creation
-window.addEventListener('DOMContentLoaded', () => {
-    if (createdAccounts.length > 0) {
-        openCredentialsModal();
-    }
-});
-</script>
+<script src="<?php echo $asset('assets/js/bulk.js'); ?>"></script>
 
 <?php require_once __DIR__ . '/../includes/layout_footer.php'; ?>
