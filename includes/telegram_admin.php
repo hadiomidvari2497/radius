@@ -347,7 +347,7 @@ function telegramAdminHandleUpdate(array $update): void
         $callbackId = (string)($callback['id'] ?? '');
         $action = (string)($callback['data'] ?? '');
         telegramAdminApi('answerCallbackQuery', ['callback_query_id' => $callbackId]);
-        if ($action === 'adm:menu') telegramAdminMenu($chatId, $user);
+        if ($action === 'adm:menu') { telegramAdminStateClear($chatId); telegramAdminMenu($chatId, $user); }
         elseif ($action === 'adm:stats') telegramAdminStats($chatId, $user);
         elseif ($action === 'adm:accounts') telegramAdminAccounts($chatId, $user);
         elseif ($action === 'adm:search') {
@@ -422,6 +422,7 @@ function telegramAdminHandleUpdate(array $update): void
             return;
         }
         if ($state['state'] === 'create_password') {
+            if (!empty($message['message_id'])) telegramAdminApi('deleteMessage', ['chat_id' => $chatId, 'message_id' => (int)$message['message_id']]);
             $result = telegramAdminCreateAccount($user, (string)$state['data']['username'], $text, (int)$state['data']['plan_id']);
             telegramAdminStateClear($chatId);
             telegramAdminSend($chatId, $result['ok']
