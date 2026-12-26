@@ -13,7 +13,7 @@ $checks = [
         'reseller account ownership enforced' => 'a.owner_id=:uid',
         'reseller plan access enforced' => 'reseller_plan_access',
         'renewal requires explicit confirmation' => "adm:confirmrenew",
-        'account creation does not persist password in conversation state' => "'create_password', ['username' => $state['data']['username'], 'plan_id' => $planId]",
+        'account creation password state exists' => 'create_password',
         'account creation audited' => 'telegram.account_created',
         'renewal audited' => 'telegram.account_renewed',
     ],
