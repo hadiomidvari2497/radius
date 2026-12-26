@@ -267,7 +267,7 @@ foreach ($plans as $planSummary) {
             </div>
             <?php if (canManagePlans()): ?>
                 <button class="btn btn-primary plans-create-btn" type="button" data-modal-open="modal-create-plan">
-                    <span class="plans-create-icon"><?php echo icon('plus'); ?></span>
+                    <span class="plans-create-icon"><?php echo <span class="plans-plus-symbol">＋</span>; ?></span>
                     <?php echo __('add_plan'); ?>
                 </button>
             <?php endif; ?>
@@ -277,15 +277,15 @@ foreach ($plans as $planSummary) {
 
     <section class="plans-stats" aria-label="<?php echo e($planUi['total']); ?>">
         <div class="plans-stat">
-            <span class="plans-stat-icon plans-stat-icon-indigo"><?php echo icon('layers'); ?></span>
+            <span class="plans-stat-icon plans-stat-icon-indigo"><?php echo icon('package'); ?></span>
             <div><small><?php echo e($planUi['total']); ?></small><strong><?php echo number_format(count($plans)); ?></strong></div>
         </div>
         <div class="plans-stat">
-            <span class="plans-stat-icon plans-stat-icon-green"><?php echo icon('check-circle'); ?></span>
+            <span class="plans-stat-icon plans-stat-icon-green"><?php echo icon('circle-check'); ?></span>
             <div><small><?php echo e($planUi['active_total']); ?></small><strong><?php echo number_format($activePlanCount); ?></strong></div>
         </div>
         <div class="plans-stat">
-            <span class="plans-stat-icon plans-stat-icon-slate"><?php echo icon('pause-circle'); ?></span>
+            <span class="plans-stat-icon plans-stat-icon-slate"><?php echo icon('alert-triangle'); ?></span>
             <div><small><?php echo e($planUi['inactive_total']); ?></small><strong><?php echo number_format($inactivePlanCount); ?></strong></div>
         </div>
         <div class="plans-stat">
@@ -364,17 +364,17 @@ foreach ($plans as $planSummary) {
 
                         <div class="plan-metrics">
                             <div class="plan-metric">
-                                <span class="plan-metric-icon"><?php echo icon('calendar-days'); ?></span>
+                                <span class="plan-metric-icon"><?php echo icon('history'); ?></span>
                                 <div><small><?php echo e($planUi['duration']); ?></small><strong><?php echo $p['duration_days'] > 0 ? number_format((int) $p['duration_days']) : '∞'; ?></strong><em><?php echo $p['duration_days'] > 0 ? e($planUi['days']) : e(__('unlimited')); ?></em></div>
                             </div>
                             <div class="plan-metric">
-                                <span class="plan-metric-icon"><?php echo icon('monitor'); ?></span>
+                                <span class="plan-metric-icon"><?php echo icon('wifi'); ?></span>
                                 <div><small><?php echo e($planUi['connections']); ?></small><strong><?php echo number_format((int) $p['simultaneous_use']); ?></strong><em><?php echo e($planUi['connection_unit']); ?></em></div>
                             </div>
                         </div>
 
                         <div class="plan-volume">
-                            <div class="plan-volume-head"><span><?php echo e($planUi['volume']); ?></span><span class="plan-volume-icon"><?php echo icon('activity'); ?></span></div>
+                            <div class="plan-volume-head"><span><?php echo e($planUi['volume']); ?></span><span class="plan-volume-icon"><?php echo icon('chart-line'); ?></span></div>
                             <?php if ($hasTotalLimit): ?>
                                 <div class="plan-volume-total"><strong><?php echo formatMB((float) $p['total_limit_mb']); ?></strong><small><?php echo e($planUi['combined']); ?></small></div>
                             <?php elseif ($hasSeparateLimit): ?>
@@ -416,12 +416,12 @@ foreach ($plans as $planSummary) {
                             </div>
                             <div class="plan-actions">
                                 <?php if ($canEditPlan): ?>
-                                    <button class="btn btn-secondary btn-sm plan-edit-btn" type="button" data-modal-open="edit-plan-<?php echo (int) $p['id']; ?>"><?php echo icon('pencil'); ?><?php echo __('edit'); ?></button>
+                                    <button class="btn btn-secondary btn-sm plan-edit-btn" type="button" data-modal-open="edit-plan-<?php echo (int) $p['id']; ?>"><?php echo icon('settings'); ?><?php echo __('edit'); ?></button>
                                     <form method="POST" class="plan-delete-form" data-confirm="<?php echo __e('confirm_delete_plan', ['name' => e($p['name'])]); ?>">
                                         <?php echo csrfField(); ?>
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="plan_id" value="<?php echo (int) $p['id']; ?>">
-                                        <button type="submit" class="btn btn-danger btn-sm" aria-label="<?php echo e(__('delete')); ?>" title="<?php echo e(__('delete')); ?>"><?php echo icon('trash-2'); ?></button>
+                                        <button type="submit" class="btn btn-danger btn-sm" aria-label="<?php echo e(__('delete')); ?>" title="<?php echo e(__('delete')); ?>"><?php echo <span class="plan-delete-symbol">×</span>; ?></button>
                                     </form>
                                 <?php else: ?>
                                     <span class="plan-read-only"><?php echo e($planUi['read_only']); ?></span>
@@ -432,7 +432,7 @@ foreach ($plans as $planSummary) {
                 <?php endforeach; ?>
             </div>
             <div class="plans-no-results" id="plans-no-results" hidden>
-                <span><?php echo icon('search-x'); ?></span>
+                <span><?php echo icon('search'); ?></span>
                 <strong><?php echo e($planUi['search_empty']); ?></strong>
                 <small><?php echo e($planUi['search_empty_hint']); ?></small>
             </div>
@@ -536,7 +536,7 @@ function renderPlanForm(string $modalId, string $title, string $action, ?array $
                             <label class="form-label"><?php echo e(__('total_limit_gb')); ?></label>
                             <div class="plan-input-with-unit"><input type="number" min="0" step="0.1" name="total_limit_gb" class="form-control" value="<?php echo $isEdit && $plan['total_limit_mb'] ? round($plan['total_limit_mb'] / 1024, 2) : ''; ?>"><span>GB</span></div>
                         </div>
-                        <div class="plan-form-note"><span><?php echo icon('info'); ?></span><?php echo e($formText['unlimited_hint']); ?></div>
+                        <div class="plan-form-note"><span><?php echo <span class="plan-info-symbol">i</span>; ?></span><?php echo e($formText['unlimited_hint']); ?></div>
                     </section>
                 </div>
 
