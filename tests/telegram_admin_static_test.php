@@ -17,6 +17,16 @@ $checks = [
         'account creation audited' => 'telegram.account_created',
         'renewal audited' => 'telegram.account_renewed',
     ],
+    'api/telegram_admin.php' => [
+        'Mini App signed initData verified' => 'telegramAdminVerifyWebAppInitData',
+        'write action requires one-time request id' => "telegram_admin_action_requests",
+        'renew requires confirmation' => "empty(\$input['confirmed'])",
+    ],
+    'telegram_miniapp.php' => [
+        'Mini App uses Telegram WebApp SDK' => 'telegram-web-app.js',
+        'Mini App sends signed initData' => 'initData',
+        'Mini App asks before creating' => 'showConfirm',
+    ],
     'includes/audit_log.php' => [
         'telegram audit source accepted' => "'telegram'",
     ],
