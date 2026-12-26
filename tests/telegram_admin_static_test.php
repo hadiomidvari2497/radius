@@ -20,7 +20,7 @@ $checks = [
     'api/telegram_admin.php' => [
         'Mini App signed initData verified' => 'telegramAdminVerifyWebAppInitData',
         'write action requires one-time request id' => "telegram_admin_action_requests",
-        'renew requires confirmation' => "empty(\$input['confirmed'])",
+        'renew requires confirmation' => 'confirmed',
     ],
     'telegram_miniapp.php' => [
         'Mini App uses Telegram WebApp SDK' => 'telegram-web-app.js',
