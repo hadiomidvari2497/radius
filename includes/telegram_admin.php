@@ -311,7 +311,7 @@ function telegramAdminVerifyWebAppInitData(string $initData): ?array
         if (!is_scalar($value)) return null;
         $parts[] = $key . '=' . $value;
     }
-    $secretKey = hash_hmac('sha256', 'WebAppData', $cfg['token'], true);
+    $secretKey = hash_hmac('sha256', $cfg['token'], 'WebAppData', true);
     $calculated = hash_hmac('sha256', implode("\n", $parts), $secretKey);
     if (!hash_equals(strtolower($receivedHash), strtolower($calculated))) return null;
     $telegramUser = json_decode((string)($data['user'] ?? ''), true);
