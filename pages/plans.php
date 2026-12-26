@@ -536,7 +536,7 @@ function renderPlanForm(string $modalId, string $title, string $action, ?array $
                             <label class="form-label"><?php echo e(__('total_limit_gb')); ?></label>
                             <div class="plan-input-with-unit"><input type="number" min="0" step="0.1" name="total_limit_gb" class="form-control" value="<?php echo $isEdit && $plan['total_limit_mb'] ? round($plan['total_limit_mb'] / 1024, 2) : ''; ?>"><span>GB</span></div>
                         </div>
-                        <div class="plan-form-note"><span><?php echo <span class="plan-info-symbol">i</span>; ?></span><?php echo e($formText['unlimited_hint']); ?></div>
+                        <div class="plan-form-note"><span class="plan-info-symbol">i</span><?php echo e($formText['unlimited_hint']); ?></div>
                     </section>
                 </div>
 
