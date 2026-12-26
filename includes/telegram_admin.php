@@ -325,8 +325,42 @@ function telegramAdminHandleUpdate(array $update): void
         elseif ($action === 'adm:search') {
             telegramAdminStateSet($chatId, (int)$user['id'], 'search');
             telegramAdminSend($chatId, 'نام کاربری، نام یا شماره موبایل را ارسال کنید. برای لغو /cancel را بفرستید.');
-        } elseif ($action === 'adm:create' || $action === 'adm:renew') {
-            telegramAdminSend($chatId, 'این عملیات در مرحله بعدی فعال می‌شود؛ ابتدا هسته مشترک عملیات و فرم‌های Mini App پیاده‌سازی می‌شوند.');
+        } elseif ($action === 'adm:create') {
+            telegramAdminStateSet($chatId, (int)$user['id'], 'create_username');
+            telegramAdminSend($chatId, 'نام کاربری اکانت جدید را بفرستید (۳ تا ۶۴ کاراکتر؛ فقط حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط). برای لغو /cancel را بفرستید.');
+        } elseif ($action === 'adm:renew') {
+            telegramAdminStateSet($chatId, (int)$user['id'], 'renew_username');
+            telegramAdminSend($chatId, 'نام کاربری اکانتی را که می‌خواهید تمدید کنید بفرستید. برای لغو /cancel را بفرستید.');
+        } elseif (preg_match('/^adm:createplan:(\\d+)$/', $action, $m)) {
+            $state = telegramAdminStateGet($chatId, (int)$user['id']);
+            $planId = (int)$m[1];
+            if (!$state || $state['state'] !== 'create_plan' || ($planId > 0 && !telegramAdminCanUsePlan($user, $planId))) {
+                telegramAdminSend($chatId, 'درخواست منقضی یا نامعتبر است. دوباره از منو شروع کنید.');
+            } else {
+                telegramAdminStateSet($chatId, (int)$user['id'], 'create_password', ['username' => $state['data']['username'], 'plan_id' => $planId]);
+                telegramAdminSend($chatId, 'رمز عبور اکانت را بفرستید (حداقل ۸ کاراکتر). رمز فقط برای همین عملیات استفاده می‌شود و در وضعیت مکالمه ذخیره نخواهد شد.');
+            }
+        } elseif (preg_match('/^adm:renewplan:(\\d+)$/', $action, $m)) {
+            $state = telegramAdminStateGet($chatId, (int)$user['id']);
+            $planId = (int)$m[1];
+            if (!$state || $state['state'] !== 'renew_plan' || !telegramAdminCanUsePlan($user, $planId)) {
+                telegramAdminSend($chatId, 'درخواست منقضی یا نامعتبر است. دوباره از منو شروع کنید.');
+            } else {
+                $accountId = (int)($state['data']['account_id'] ?? 0);
+                telegramAdminStateSet($chatId, (int)$user['id'], 'renew_confirm', ['account_id' => $accountId, 'plan_id' => $planId]);
+                telegramAdminSend($chatId, 'تمدید این اکانت با پلن انتخاب‌شده انجام شود؟', [[['text' => '✅ تأیید تمدید', 'callback_data' => 'adm:confirmrenew'], ['text' => 'لغو', 'callback_data' => 'adm:menu']]]);
+            }
+        } elseif ($action === 'adm:confirmrenew') {
+            $state = telegramAdminStateGet($chatId, (int)$user['id']);
+            if (!$state || $state['state'] !== 'renew_confirm') {
+                telegramAdminSend($chatId, 'درخواست منقضی شده است. دوباره شروع کنید.');
+            } else {
+                $result = telegramAdminRenewAccount($user, (int)$state['data']['account_id'], (int)$state['data']['plan_id']);
+                telegramAdminStateClear($chatId);
+                telegramAdminSend($chatId, $result['ok']
+                    ? '✅ تمدید انجام شد.\\nاکانت: ' . $result['username'] . '\\nپلن: ' . $result['plan_name'] . '\\nانقضا: ' . ($result['expires_at'] ?: 'بدون انقضا')
+                    : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+            }
         } elseif ($action === 'adm:help') {
             telegramAdminSend($chatId, 'از منوی ربات برای مشاهده آمار، فهرست اکانت‌ها و جست‌وجو استفاده کنید. عملیات تغییردهنده پس از پیاده‌سازی با تأیید نهایی انجام خواهند شد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
         }
@@ -344,10 +378,42 @@ function telegramAdminHandleUpdate(array $update): void
         return;
     }
     $state = telegramAdminStateGet($chatId, (int)$user['id']);
-    if ($state && $state['state'] === 'search' && $text !== '') {
-        telegramAdminStateClear($chatId);
-        telegramAdminAccounts($chatId, $user, mb_substr($text, 0, 80));
-        return;
+    if ($state && $text !== '') {
+        if ($state['state'] === 'search') {
+            telegramAdminStateClear($chatId);
+            telegramAdminAccounts($chatId, $user, mb_substr($text, 0, 80));
+            return;
+        }
+        if ($state['state'] === 'create_username') {
+            if (!preg_match('/^[a-zA-Z0-9_.\\-]{3,64}$/', $text)) {
+                telegramAdminSend($chatId, 'فرمت نام کاربری معتبر نیست. دوباره ارسال کنید یا /cancel.');
+                return;
+            }
+            telegramAdminStateSet($chatId, (int)$user['id'], 'create_plan', ['username' => $text]);
+            telegramAdminSend($chatId, 'پلن اولیه اکانت را انتخاب کنید:', telegramAdminPlanKeyboard($user, 'create'));
+            return;
+        }
+        if ($state['state'] === 'create_password') {
+            $result = telegramAdminCreateAccount($user, (string)$state['data']['username'], $text, (int)$state['data']['plan_id']);
+            telegramAdminStateClear($chatId);
+            telegramAdminSend($chatId, $result['ok']
+                ? '✅ اکانت ساخته شد.\\nنام کاربری: ' . $state['data']['username'] . '\\nپلن: ' . $result['plan_name'] . '\\nانقضا: ' . ($result['expires_at'] ?: 'بدون انقضا')
+                : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+            return;
+        }
+        if ($state['state'] === 'renew_username') {
+            $isAdmin = ($user['role_name'] ?? '') === 'admin';
+            $q = getPanelDB()->prepare('SELECT id,username,plan_id FROM accounts WHERE username=:u' . ($isAdmin ? '' : ' AND owner_id=:uid'));
+            $q->execute($isAdmin ? ['u' => $text] : ['u' => $text, 'uid' => (int)$user['id']]);
+            $account = $q->fetch();
+            if (!$account) {
+                telegramAdminSend($chatId, 'اکانت پیدا نشد یا اجازه دسترسی ندارید. دوباره نام کاربری را بفرستید یا /cancel.');
+                return;
+            }
+            telegramAdminStateSet($chatId, (int)$user['id'], 'renew_plan', ['account_id' => (int)$account['id']]);
+            telegramAdminSend($chatId, 'اکانت ' . $account['username'] . ' انتخاب شد. پلن تمدید را انتخاب کنید:', telegramAdminPlanKeyboard($user, 'renew'));
+            return;
+        }
     }
     if ($text !== '') telegramAdminSend($chatId, 'برای مشاهده فرمان‌ها /menu را ارسال کنید.');
 }
