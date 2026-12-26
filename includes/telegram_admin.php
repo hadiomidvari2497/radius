@@ -45,7 +45,8 @@ function telegramAdminIdentity(string $chatId): ?array
          LIMIT 1'
     );
     $stmt->execute(['chat' => $chatId]);
-    return $stmt->fetch() ?: null;
+    $matches = $stmt->fetchAll();
+    return count($matches) === 1 ? $matches[0] : null;
 }
 
 function telegramAdminAudit(array $user, string $action, string $targetType = 'telegram', ?string $targetId = null, array $details = []): void
