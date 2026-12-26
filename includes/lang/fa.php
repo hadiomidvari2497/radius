@@ -831,4 +831,20 @@ return [
 
     'dash_upload_label' => 'آپلود',
     'dash_download_label' => 'دانلود',
+
+    'dx_accounts_state' => 'وضعیت اکانت‌ها',
+    'dx_attention' => 'نیازمند رسیدگی',
+    'dx_online_now' => 'کاربر آنلاین',
+    'dx_trend' => 'روند از زمان باز شدن صفحه',
+    'dx_collecting' => 'در حال جمع‌آوری نمونه‌ها…',
+    'dx_total_traffic' => 'مصرف کل ثبت‌شده',
+    'dx_quota' => 'سهمیه ساخت اکانت',
+    'dx_unlimited' => 'نامحدود',
+    'dx_days' => ':n روز مانده',
+    'dx_today' => 'امروز تمام می‌شود',
+    'dx_used' => ':n٪ مصرف',
+    'dx_and_more' => 'و :n مورد دیگر',
+    'dx_week' => 'اکانت‌های جدید در ۷ روز',
+    'dx_accounts' => 'اکانت‌ها',
+    'dx_bulk' => 'ساخت گروهی',
 ];

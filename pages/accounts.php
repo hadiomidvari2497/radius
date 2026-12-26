@@ -691,6 +691,14 @@ require_once __DIR__ . '/../includes/layout_header.php';
     };
 
     // بار اول
+    // فیلترهای ارسالی از لینک‌های داشبورد
+    const preset = new URLSearchParams(window.location.search);
+    ['status', 'expiry', 'usage'].forEach(function (name) {
+        const select = document.getElementById('filter-' + name);
+        const value = preset.get(name);
+        if (select && value && Array.from(select.options).some(function (o) { return o.value === value; })) select.value = value;
+    });
+
     loadAccounts();
 
     // رفرش خودکار غیرفعال شد
