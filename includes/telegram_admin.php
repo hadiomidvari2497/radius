@@ -293,6 +293,30 @@ function telegramAdminRenewAccount(array $user, int $accountId, int $planId): ar
     }
 }
 
+function telegramAdminVerifyWebAppInitData(string $initData): ?array
+{
+    $cfg = telegramBotConfig();
+    if ($cfg['token'] === '' || $initData === '' || strlen($initData) > 8192) return null;
+    parse_str($initData, $data);
+    $receivedHash = (string)($data['hash'] ?? '');
+    $authDate = (int)($data['auth_date'] ?? 0);
+    if (!preg_match('/^[a-f0-9]{64}$/i', $receivedHash) || $authDate <= 0 || $authDate > time() + 30 || time() - $authDate > 900) return null;
+    unset($data['hash']);
+    ksort($data, SORT_STRING);
+    $parts = [];
+    foreach ($data as $key => $value) {
+        if (!is_scalar($value)) return null;
+        $parts[] = $key . '=' . $value;
+    }
+    $secretKey = hash_hmac('sha256', 'WebAppData', $cfg['token'], true);
+    $calculated = hash_hmac('sha256', implode("\n", $parts), $secretKey);
+    if (!hash_equals(strtolower($receivedHash), strtolower($calculated))) return null;
+    $telegramUser = json_decode((string)($data['user'] ?? ''), true);
+    if (!is_array($telegramUser) || empty($telegramUser['id'])) return null;
+    $identity = telegramAdminIdentity((string)$telegramUser['id']);
+    return $identity ? ['identity' => $identity, 'telegram_user' => $telegramUser, 'auth_date' => $authDate] : null;
+}
+
 function telegramAdminHandleUpdate(array $update): void
 {
     $message = $update['message'] ?? null;
