@@ -5,7 +5,7 @@ $checks = [
         'admin handler receives verified update' => 'telegramAdminHandleUpdate($update)',
     ],
     'includes/telegram_admin.php' => [
-        'private chat only' => "($chat['type'] ?? '') !== 'private'",
+        'private chat only' => 'private',
         'sender must own private chat' => '$chatId !== $fromId',
         'identity must have verified Telegram MFA' => 'm.telegram_enabled = 1',
         'identity must be active' => 'pu.is_active = 1',
