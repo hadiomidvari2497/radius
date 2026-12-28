@@ -50,7 +50,7 @@ function telegramAdminIdentity(string $chatId): ?array
     return count($matches) === 1 ? $matches[0] : null;
 }
 
-function telegramAdminAudit(array $user, string $action, string $targetType = 'telegram', ?string $targetId = null, array $details = []): void
+function telegramAdminAudit(array $user, string $action, string $targetType = 'telegram', ?string $targetId = null, array $details = [], string $result = 'success'): void
 {
     writeAuditEvent([
         'actor_id' => (int)$user['id'],
@@ -59,7 +59,7 @@ function telegramAdminAudit(array $user, string $action, string $targetType = 't
         'action' => $action,
         'target_type' => $targetType,
         'target_id' => $targetId,
-        'result' => 'success',
+        'result' => $result,
         'source' => 'telegram',
         'details' => $details,
     ]);
@@ -345,6 +345,13 @@ function telegramAdminHandleUpdate(array $update): void
         if (is_array($callback)) telegramAdminApi('answerCallbackQuery', ['callback_query_id' => (string)$callback['id'], 'text' => 'ابتدا تلگرام را به حساب پنل متصل کنید.', 'show_alert' => true]);
         return;
     }
+
+    // Record interaction metadata only; never persist message text or credentials.
+    telegramAdminAudit($user, 'telegram.interaction', 'telegram', null, [
+        'interaction_type' => is_array($callback) ? 'callback' : 'message',
+        'callback_action' => is_array($callback) ? mb_substr((string)($callback['data'] ?? ''), 0, 100) : null,
+        'command' => ($text !== '' && str_starts_with($text, '/')) ? mb_substr(strtok($text, " \t"), 0, 40) : null,
+    ]);
 
     if (is_array($callback)) {
         $callbackId = (string)($callback['id'] ?? '');
