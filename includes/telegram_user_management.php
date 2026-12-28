@@ -224,7 +224,7 @@ function telegramUserManagementUpdate(array $user, int $accountId, array $input)
     $attrResult = telegramUserManagementValidateAttributes((array)($input['attributes'] ?? []));
     if (!$attrResult['ok']) return $attrResult;
     $db = getPanelDB();
-    $planChanged = $planId !== (int)($account['plan_id'] ?? 0);
+    $planChanged = (int)($planId ?? 0) !== (int)($account['plan_id'] ?? 0);
     $plan = null;
     $expires = $account['plan_expires_at'];
     if ($planChanged) {
