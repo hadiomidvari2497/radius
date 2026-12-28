@@ -113,7 +113,7 @@ header('X-Content-Type-Options: nosniff');
    $('total').textContent=r.stats.total;$('activeCount').textContent=r.stats.active;$('expiredCount').textContent=r.stats.expired;$('disabledCount').textContent=r.stats.disabled;
    fillSelect($('groupId'),groups,'بدون گروه');fillSelect($('filterGroup'),groups,'همه گروه‌ها');fillSelect($('planId'),plans,'بدون پلن');
    $('deleteAccount').hidden=!canDelete;renderAttributeFields();await loadUsers();
-   const targetId=new URLSearchParams(window.location.search).get('account_id');if(targetId&&/^\\d+$/.test(targetId))await openDetail(Number(targetId));
+   const targetId=new URLSearchParams(window.location.search).get('account_id');if(targetId&&/^\d+$/.test(targetId))await openDetail(Number(targetId));
   }catch(e){notice(e.message,'error');}
  }
  function openEditor(){ $('editor').classList.add('show'); }
