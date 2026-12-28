@@ -3,6 +3,7 @@ $checks = [
     'telegram_mfa_webhook.php' => [
         'webhook secret required' => "HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN",
         'admin handler receives verified update' => 'telegramAdminHandleUpdate($update)',
+        'webhook handler failures audited' => 'telegram.webhook_handler_failed',
     ],
     'includes/telegram_admin.php' => [
         'private chat only' => 'private',
@@ -16,6 +17,7 @@ $checks = [
         'account creation password state exists' => 'create_password',
         'account creation audited' => 'telegram.account_created',
         'renewal audited' => 'telegram.account_renewed',
+        'bot interactions audited without storing message text' => 'telegram.interaction',
     ],
     'includes/telegram_user_management.php' => [
         'account ownership is enforced for non-admins' => "AND a.owner_id=:uid",
@@ -29,6 +31,9 @@ $checks = [
     ],
     'api/telegram_admin.php' => [
         'Mini App signed initData verified' => 'telegramAdminVerifyWebAppInitData',
+        'Mini App opening audited' => 'telegram.miniapp_opened',
+        'Mini App account reads audited' => 'telegram.account_viewed',
+        'Mini App failed actions audited' => "telegram.' . $action . '.failed",
         'write action requires one-time request id' => 'telegram_admin_action_requests',
         'bulk, reset and disconnect are confirmed' => "['reset_traffic', 'disconnect', 'bulk']",
         'account list action exists' => "\$action === 'list'",
