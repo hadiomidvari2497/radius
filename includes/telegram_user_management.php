@@ -69,7 +69,7 @@ function telegramUserManagementFindAccount(array $user, int $accountId): ?array
     return $row ?: null;
 }
 
-function telegramUserManagementList(array $user, string $term = '', string $status = '', ?int $groupId = null, int $limit = 30): array
+function telegramUserManagementList(array $user, string $term = '', string $status = '', ?int $groupId = null, int $limit = 40, int $offset = 0): array
 {
     $isAdmin = ($user['role_name'] ?? '') === 'admin';
     $where = $isAdmin ? ['1=1'] : ['a.owner_id=:uid'];
@@ -89,12 +89,13 @@ function telegramUserManagementList(array $user, string $term = '', string $stat
         $params['gid'] = $groupId;
     }
     $limit = max(1, min(50, $limit));
+    $offset = max(0, min(1000000, $offset));
     $sql = 'SELECT a.id,a.username,a.full_name,a.mobile,a.status,a.group_id,a.plan_id,
                    a.plan_expires_at,a.used_upload_mb,a.used_download_mb,a.created_at,
                    p.name AS plan_name,g.name AS group_name
             FROM accounts a LEFT JOIN plans p ON p.id=a.plan_id
             LEFT JOIN account_groups g ON g.id=a.group_id
-            WHERE ' . implode(' AND ', $where) . ' ORDER BY a.created_at DESC LIMIT ' . $limit;
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY a.created_at DESC LIMIT ' . $limit . ' OFFSET ' . $offset;
     $q = getPanelDB()->prepare($sql);
     $q->execute($params);
     return $q->fetchAll();
