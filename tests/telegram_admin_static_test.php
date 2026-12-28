@@ -33,7 +33,7 @@ $checks = [
         'Mini App signed initData verified' => 'telegramAdminVerifyWebAppInitData',
         'Mini App opening audited' => 'telegram.miniapp_opened',
         'Mini App account reads audited' => 'telegram.account_viewed',
-        'Mini App failed actions audited' => "telegram.' . $action . '.failed",
+        'Mini App failed actions audited' => "'telegram.' . \$action . '.failed'",
         'write action requires one-time request id' => 'telegram_admin_action_requests',
         'bulk, reset and disconnect are confirmed' => "['reset_traffic', 'disconnect', 'bulk']",
         'account list action exists' => "\$action === 'list'",
