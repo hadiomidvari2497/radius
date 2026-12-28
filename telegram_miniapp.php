@@ -51,8 +51,8 @@ header('X-Content-Type-Options: nosniff');
     <div class="form-grid">
      <div class="field" id="usernameWrap"><label for="username">نام کاربری *</label><input id="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_.-]+" required autocomplete="off"></div>
      <div class="field"><label for="password">رمز عبور <span id="passwordHint">(حداقل ۸ کاراکتر)</span></label><input id="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="در ویرایش خالی بگذارید"></div>
-     <div class="field"><label for="fullName">نام و نام خانوادگی</label><input id="fullName" maxlength="120"></div>
-     <div class="field"><label for="mobile">شماره موبایل</label><input id="mobile" maxlength="40" inputmode="tel"></div>
+     <div class="field"><label for="fullName">نام و نام خانوادگی</label><input id="fullName" maxlength="100"></div>
+     <div class="field"><label for="mobile">شماره موبایل</label><input id="mobile" maxlength="20" inputmode="tel"></div>
      <div class="field"><label for="groupId">گروه کاربر</label><select id="groupId"><option value="">بدون گروه</option></select></div>
      <div class="field"><label for="planId">پلن اشتراک</label><select id="planId"><option value="">بدون پلن</option></select></div>
      <div class="field wide"><label for="note">یادداشت مدیریتی</label><textarea id="note" maxlength="2000" placeholder="توضیحات داخلی درباره این کاربر…"></textarea></div>
