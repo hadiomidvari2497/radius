@@ -5,7 +5,7 @@
  * resellers manage only accounts they own, use only their own groups and
  * assignable plans, and may delete only when can_delete_accounts is enabled.
  */
-require_once __DIR__ . '/account_helpers.php';
+require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/radius_attrs.php';
 require_once __DIR__ . '/radius_sync.php';
 
@@ -105,7 +105,7 @@ function telegramUserManagementDetail(array $user, int $accountId): ?array
     $account = telegramUserManagementFindAccount($user, $accountId);
     if (!$account) return null;
     $history = getPanelDB()->prepare(
-        'SELECT plan_name_snapshot,assigned_at,expires_at,note,created_at
+        'SELECT plan_name_snapshot,expires_at,note,created_at
          FROM account_plan_history WHERE account_id=:id ORDER BY created_at DESC LIMIT 10'
     );
     $history->execute(['id' => $accountId]);
@@ -119,7 +119,7 @@ function telegramUserManagementValidateAttributes(array $attributes): array
     $clean = [];
     if (count($attributes) > 80) return ['ok' => false, 'error' => 'تعداد ویژگی‌های RADIUS بیش از حد مجاز است.'];
     $db = getPanelDB();
-    $q = $db->prepare('SELECT id,attr_type FROM radius_attributes WHERE id=:id');
+    $q = $db->prepare('SELECT id,attr_type FROM radius_attributes WHERE id=:id AND is_default=1');
     foreach ($attributes as $id => $value) {
         $id = (int)$id;
         if ($id <= 0 || !is_scalar($value)) continue;
