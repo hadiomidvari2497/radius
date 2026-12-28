@@ -62,6 +62,7 @@ $events = $stmt->fetchAll();
 
 $stats = $db->query("SELECT COUNT(*) total, SUM(result='failure') failures, SUM(result='denied') denied FROM audit_events")->fetch();
 $apiCount = (int) $db->query('SELECT COUNT(*) FROM api_access_log')->fetchColumn();
+$telegramCount = (int) $db->query("SELECT COUNT(*) FROM audit_events WHERE source = 'telegram'")->fetchColumn();
 $activityCount = (int) $db->query('SELECT COUNT(*) FROM activity_log')->fetchColumn();
 
 require_once __DIR__ . '/../includes/layout_header.php';
@@ -69,7 +70,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
 <div class="grid grid-3 gap-16" style="margin-bottom:18px;">
     <div class="card"><div class="card-subtitle">کل رویدادهای Audit</div><div class="card-title"><?php echo number_format((int)$stats['total']); ?></div></div>
     <div class="card"><div class="card-subtitle">رویدادهای ناموفق</div><div class="card-title"><?php echo number_format((int)$stats['failures']); ?></div></div>
-    <div class="card"><div class="card-subtitle">درخواست‌های API ثبت‌شده (قدیمی)</div><div class="card-title"><?php echo number_format($apiCount); ?></div></div>
+    <div class="card"><div class="card-subtitle">رویدادهای تلگرام</div><div class="card-title"><?php echo number_format($telegramCount); ?></div><div class="card-subtitle"><a href="?source=telegram">مشاهده گزارش تلگرام ←</a></div></div>
 </div>
 <div class="card">
     <div class="card-header"><div><h2 class="card-title">گزارش جامع Audit Log</h2><div class="card-subtitle">سوابق جدید زنجیره‌ای و غیرقابل‌ویرایش از طریق برنامه؛ سوابق قدیمی در بخش فعالیت‌ها باقی مانده‌اند.</div></div></div>
@@ -77,11 +78,11 @@ require_once __DIR__ . '/../includes/layout_header.php';
         <div class="form-group"><label>جست‌وجو</label><input class="form-control" name="q" value="<?php echo e($filters['q']); ?>" placeholder="کاربر، عملیات، هدف یا جزئیات"></div>
         <div class="form-group"><label>عملیات</label><input class="form-control" name="action" value="<?php echo e($filters['action']); ?>"></div>
         <div class="form-group"><label>نتیجه</label><select class="form-control" name="result"><option value="">همه</option><?php foreach(['success'=>'موفق','failure'=>'ناموفق','denied'=>'ردشده'] as $v=>$label): ?><option value="<?php echo e($v); ?>" <?php echo $filters['result']===$v?'selected':''; ?>><?php echo e($label); ?></option><?php endforeach; ?></select></div>
-        <div class="form-group"><label>منبع</label><select class="form-control" name="source"><option value="">همه</option><?php foreach(['panel'=>'پنل','api'=>'API','system'=>'سیستم','cron'=>'Cron'] as $v=>$label): ?><option value="<?php echo e($v); ?>" <?php echo $filters['source']===$v?'selected':''; ?>><?php echo e($label); ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label>منبع</label><select class="form-control" name="source"><option value="">همه</option><?php foreach(['panel'=>'پنل','telegram'=>'تلگرام','api'=>'API','system'=>'سیستم','cron'=>'Cron'] as $v=>$label): ?><option value="<?php echo e($v); ?>" <?php echo $filters['source']===$v?'selected':''; ?>><?php echo e($label); ?></option><?php endforeach; ?></select></div>
         <div class="form-group"><label>IP</label><input class="form-control" name="ip" value="<?php echo e($filters['ip']); ?>"></div>
         <div class="form-group"><label>از تاریخ (میلادی)</label><input class="form-control" type="date" name="from" value="<?php echo e($filters['from']); ?>"></div>
         <div class="form-group"><label>تا تاریخ (میلادی)</label><input class="form-control" type="date" name="to" value="<?php echo e($filters['to']); ?>"></div>
-        <div class="form-group" style="align-self:end;"><button class="btn btn-primary" type="submit">اعمال فیلتر</button> <a class="btn btn-secondary" href="audit_log.php">پاک‌کردن</a></div>
+        <div class="form-group" style="align-self:end;"><button class="btn btn-primary" type="submit">اعمال فیلتر</button> <a class="btn btn-secondary" href="audit_log.php">پاک‌کردن</a> <a class="btn btn-secondary" href="?source=telegram">فقط تلگرام</a></div>
     </form>
     <div class="table-wrap"><table class="data-table">
         <thead><tr><th>زمان</th><th>عامل</th><th>عملیات</th><th>هدف</th><th>نتیجه</th><th>منبع</th><th>IP</th><th>جزئیات</th><th>هش</th></tr></thead>
@@ -92,7 +93,7 @@ require_once __DIR__ . '/../includes/layout_header.php';
                 <td><?php echo e($event['actor_username'] ?: 'سیستم'); ?><small class="text-muted"><?php echo e($event['actor_role'] ?? ''); ?></small></td>
                 <td><?php echo e($event['action']); ?></td>
                 <td><?php echo e($event['target_type'] ?? '-'); ?> <?php echo e($event['target_id'] ?? ''); ?></td>
-                <td><?php echo e($event['result']); ?></td><td><?php echo e($event['source']); ?></td>
+                <td><?php echo e(['success'=>'موفق','failure'=>'ناموفق','denied'=>'ردشده'][$event['result']] ?? $event['result']); ?></td><td><?php echo e(['panel'=>'پنل','telegram'=>'تلگرام','api'=>'API','system'=>'سیستم','cron'=>'Cron'][$event['source']] ?? $event['source']); ?></td>
                 <td class="mono"><?php echo e($event['ip_address'] ?? '-'); ?></td>
                 <td><details><summary>مشاهده</summary><pre style="white-space:pre-wrap;max-width:420px;"><?php echo e($event['details'] ?? ''); ?><?php if($event['before_data']): ?>\nقبل: <?php echo e($event['before_data']); ?><?php endif; ?><?php if($event['after_data']): ?>\nبعد: <?php echo e($event['after_data']); ?><?php endif; ?></pre></details></td>
                 <td class="mono" title="<?php echo e($event['event_hash']); ?>"><?php echo e(substr($event['event_hash'],0,12)); ?>…</td>
