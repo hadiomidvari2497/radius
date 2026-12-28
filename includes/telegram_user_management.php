@@ -44,7 +44,7 @@ function telegramUserManagementBootstrap(array $user): array
     $q->execute($isAdmin ? [] : ['uid' => (int)$user['id']]);
     return [
         'groups' => telegramUserGroups($user),
-        'attributes' => getDefaultAttributes(),
+        'attributes' => getRadiusAttributes(),
         'can_delete' => telegramUserCanDelete($user),
         'stats' => $q->fetch() ?: [],
     ];
@@ -119,7 +119,7 @@ function telegramUserManagementValidateAttributes(array $attributes): array
     $clean = [];
     if (count($attributes) > 80) return ['ok' => false, 'error' => 'تعداد ویژگی‌های RADIUS بیش از حد مجاز است.'];
     $db = getPanelDB();
-    $q = $db->prepare('SELECT id,attr_type FROM radius_attributes WHERE id=:id AND is_default=1');
+    $q = $db->prepare('SELECT id,attr_type FROM radius_attributes WHERE id=:id');
     foreach ($attributes as $id => $value) {
         $id = (int)$id;
         if ($id <= 0 || !is_scalar($value)) continue;
