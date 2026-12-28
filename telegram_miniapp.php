@@ -38,6 +38,7 @@ header('X-Content-Type-Options: nosniff');
  <div class="field"><label for="filterGroup">گروه</label><select id="filterGroup"><option value="">همه گروه‌ها</option></select></div>
 </div>
 <div id="users" class="list"><div class="empty">در حال دریافت کاربران…</div></div>
+<button class="btn soft" id="loadMore" type="button" style="width:100%;margin-top:12px" hidden>نمایش کاربران بیشتر</button>
 <div class="footer">تمام عملیات با سطح دسترسی حساب متصل‌شده و مالکیت اکانت کنترل می‌شود.</div>
 </main>
 
@@ -72,7 +73,7 @@ header('X-Content-Type-Options: nosniff');
  const initData=tg?.initData||'';
  const api='api/telegram_admin.php';
  const $=id=>document.getElementById(id);
- let plans=[],groups=[],attributes=[],canDelete=false,accounts=[],editing=null;
+ let plans=[],groups=[],attributes=[],canDelete=false,accounts=[],editing=null,nextOffset=0,hasMore=false;
  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('secondary_bg_color');tg.setBackgroundColor('bg_color');}catch(e){}}
  const labels={active:'فعال',disabled:'غیرفعال',expired:'منقضی',suspended:'محدودشده'};
  function notice(message,type='ok'){const n=$('notice');n.textContent=message;n.className='notice show '+type;window.scrollTo({top:0,behavior:'smooth'});setTimeout(()=>n.classList.remove('show'),5500);}
@@ -89,10 +90,10 @@ header('X-Content-Type-Options: nosniff');
   for(const a of attributes){const box=document.createElement('div');box.className='field';const label=document.createElement('label');label.textContent=a.name;label.htmlFor='attr-'+a.id;const input=document.createElement('input');input.id='attr-'+a.id;input.dataset.attributeId=a.id;input.type=a.attr_type==='integer'?'number':a.attr_type==='date'?'datetime-local':'text';input.value=values[a.id]??'';input.placeholder=a.description||'';box.append(label,input);wrap.append(box);}
  }
  function attributeMap(rows){const out={};for(const r of rows||[])out[r.attribute_id]=r.attr_value;return out;}
- function renderUsers(rows){
-  accounts=rows||[];const host=$('users');host.replaceChildren();
+ function renderUsers(rows,append=false){
+  const host=$('users');if(!append){accounts=[];host.replaceChildren();}accounts=accounts.concat(rows||[]);
   if(!accounts.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='کاربری با این مشخصات پیدا نشد.';host.append(empty);return;}
-  for(const a of accounts){
+  for(const a of (rows||[])){
    const item=document.createElement('article');item.className='user';
    const main=document.createElement('div');const name=document.createElement('div');name.className='user-name';name.textContent=a.full_name||a.username;
    const meta=document.createElement('div');meta.className='user-meta';meta.textContent='@'+a.username+'  ·  '+(a.plan_name||'بدون پلن')+'  ·  '+(a.group_name||'بدون گروه')+'  ·  '+(a.plan_expires_at||'بدون انقضا');
@@ -158,6 +159,7 @@ header('X-Content-Type-Options: nosniff');
   if(!editing||!canDelete)return;const yes=tg?.showConfirm?await new Promise(resolve=>tg.showConfirm('حذف دائمی اکانت '+editing.username+'؟ این عملیات قابل بازگشت نیست.',resolve)):window.confirm('حذف دائمی اکانت؟');if(!yes)return;
   try{await call('delete',{request_id:requestId(),account_id:Number(editing.id),confirmed:true});closeEditor();notice('اکانت حذف شد.');await boot();}catch(e){notice(e.message,'error');}
  });
+ $('loadMore').addEventListener('click',()=>loadUsers(true));
  let searchTimer;['query','filterStatus','filterGroup'].forEach(id=>$(id).addEventListener(id==='query'?'input':'change',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadUsers,id==='query'?250:0);}));
  boot();
 })();
