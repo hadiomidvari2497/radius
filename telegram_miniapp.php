@@ -133,7 +133,7 @@ header('X-Content-Type-Options: nosniff');
    renderAttributeFields(attributeMap(a.attributes));
    $('accountActions').hidden=false;$('toggleStatus').textContent=a.status==='disabled'?'فعال‌کردن کاربر':'غیرفعال‌کردن کاربر';$('deleteAccount').hidden=!canDelete;
    const history=$('accountHistory');history.hidden=!(a.history||[]).length;history.replaceChildren();
-   if((a.history||[]).length){const title=document.createElement('strong');title.textContent='سوابق پلن';history.append(title);for(const h of a.history){const line=document.createElement('div');line.textContent=(h.plan_name_snapshot||'پلن')+' · '+(h.expires_at||'بدون انقضا')+' · '+(h.created_at||'');history.append(line);}}
+   if((a.history||[]).length){const title=document.createElement('strong');title.textContent='سوابق پلن';history.append(title);for(const h of a.history){const line=document.createElement('div');line.textContent=(h.plan_name_snapshot||'پلن')+' · '+(h.expires_at||'بدون انقضا')+' · '+(h.assigned_at||'');history.append(line);}}
    openEditor();
   }catch(e){notice(e.message,'error');}
  }
