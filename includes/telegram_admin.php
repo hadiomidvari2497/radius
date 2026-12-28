@@ -151,7 +151,7 @@ function telegramAdminAccounts(string $chatId, array $user, string $search = '')
         $plan = $a['plan_name'] ?: 'بدون پلن';
         $lines[] = "• {$a['username']} | {$plan} | {$expiry}";
         $label = (string)($a['full_name'] ?: $a['username']);
-        $keyboard[] = [['text' => '👤 ' . mb_substr($label, 0, 32) . ' · ' . $a['username'], 'callback_data' => 'adm:account:' . (int)$a['id']]];
+        $keyboard[] = [['text' => '👤 ' . mb_substr($label . ' · ' . $a['username'], 0, 60), 'callback_data' => 'adm:account:' . (int)$a['id']]];
     }
     $keyboard[] = [['text' => '🔎 جست‌وجو', 'callback_data' => 'adm:search'], ['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']];
     telegramAdminSend($chatId, implode("\n", $lines), $keyboard);
@@ -399,11 +399,11 @@ function telegramAdminHandleUpdate(array $update): void
             } else {
                 $expiry = $account['plan_expires_at'] ?: 'بدون انقضا';
                 $status = (string)$account['status'];
-                $detail = "👤 جزئیات اکانت\\n\\nنام کاربری: {$account['username']}\\nنام: " . ($account['full_name'] ?: '—')
-                    . "\\nموبایل: " . ($account['mobile'] ?: '—')
-                    . "\\nگروه: " . ($account['group_name'] ?: 'بدون گروه')
-                    . "\\nپلن: " . ($account['plan_name'] ?: 'بدون پلن')
-                    . "\\nوضعیت: {$status}\\nانقضا: {$expiry}\\n\\nبرای ویرایش همه جزئیات وارد Mini App شوید.";
+                $detail = "👤 جزئیات اکانت\n\nنام کاربری: {$account['username']}\nنام: " . ($account['full_name'] ?: '—')
+                    . "\nموبایل: " . ($account['mobile'] ?: '—')
+                    . "\nگروه: " . ($account['group_name'] ?: 'بدون گروه')
+                    . "\nپلن: " . ($account['plan_name'] ?: 'بدون پلن')
+                    . "\nوضعیت: {$status}\nانقضا: {$expiry}\n\nبرای ویرایش همه جزئیات وارد Mini App شوید.";
                 $keyboard = [];
                 if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
                     $keyboard[] = [['text' => '✏️ مشاهده و ویرایش کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php?account_id=' . (int)$account['id']]]];
