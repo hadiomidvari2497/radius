@@ -279,7 +279,7 @@ function telegramAdminRenewAccount(array $user, int $accountId, int $planId): ar
     $expires = (int)$plan['duration_days'] > 0 ? date('Y-m-d H:i:s', strtotime('+' . (int)$plan['duration_days'] . ' days')) : null;
     try {
         $db->beginTransaction();
-        $db->prepare('UPDATE accounts SET plan_id=:pid,plan_assigned_at=:assigned,plan_expires_at=:expires,status="active" WHERE id=:id')
+        $db->prepare('UPDATE accounts SET plan_id=:pid,plan_assigned_at=:assigned,plan_expires_at=:expires,status="active",used_upload_mb=0,used_download_mb=0 WHERE id=:id')
             ->execute(['pid' => $planId, 'assigned' => $assigned, 'expires' => $expires, 'id' => $accountId]);
         $db->prepare(
             'INSERT INTO account_plan_history (account_id,plan_id,plan_name_snapshot,assigned_by,expires_at,upload_limit_mb,download_limit_mb,total_limit_mb,note)
@@ -389,7 +389,7 @@ function telegramAdminHandleUpdate(array $update): void
                 $result = telegramAdminRenewAccount($user, (int)$state['data']['account_id'], (int)$state['data']['plan_id']);
                 telegramAdminStateClear($chatId);
                 telegramAdminSend($chatId, $result['ok']
-                    ? '✅ تمدید انجام شد.\\nاکانت: ' . $result['username'] . '\\nپلن: ' . $result['plan_name'] . '\\nانقضا: ' . ($result['expires_at'] ?: 'بدون انقضا')
+                    ? "✅ تمدید انجام شد.\nاکانت: " . $result['username'] . "\nپلن: " . $result['plan_name'] . "\nانقضا: " . ($result['expires_at'] ?: 'بدون انقضا')
                     : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
             }
         } elseif (preg_match('/^adm:account:(\\d+)$/', $action, $m)) {
@@ -398,7 +398,7 @@ function telegramAdminHandleUpdate(array $update): void
                 telegramAdminSend($chatId, 'اکانت پیدا نشد یا اجازه دسترسی ندارید.');
             } else {
                 $expiry = $account['plan_expires_at'] ?: 'بدون انقضا';
-                $status = (string)$account['status'];
+                $status = ['active' => 'فعال', 'disabled' => 'غیرفعال', 'expired' => 'منقضی', 'suspended' => 'محدودشده'][$account['status']] ?? (string)$account['status'];
                 $detail = "👤 جزئیات اکانت\n\nنام کاربری: {$account['username']}\nنام: " . ($account['full_name'] ?: '—')
                     . "\nموبایل: " . ($account['mobile'] ?: '—')
                     . "\nگروه: " . ($account['group_name'] ?: 'بدون گروه')
@@ -413,7 +413,7 @@ function telegramAdminHandleUpdate(array $update): void
                 telegramAdminAudit($user, 'telegram.account_viewed', 'account', (string)$account['id']);
             }
         } elseif ($action === 'adm:help') {
-            telegramAdminSend($chatId, 'از منوی ربات برای مشاهده آمار، فهرست اکانت‌ها و جست‌وجو استفاده کنید. عملیات تغییردهنده پس از پیاده‌سازی با تأیید نهایی انجام خواهند شد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+            telegramAdminSend($chatId, 'از منوی ربات برای مشاهده آمار، فهرست اکانت‌ها و جست‌وجو استفاده کنید. مدیریت کامل کاربران (ویرایش، تمدید، قطع اتصال و عملیات گروهی) در Mini App در دسترس است.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
         }
         return;
     }
@@ -449,7 +449,7 @@ function telegramAdminHandleUpdate(array $update): void
             $result = telegramAdminCreateAccount($user, (string)$state['data']['username'], $text, (int)$state['data']['plan_id']);
             telegramAdminStateClear($chatId);
             telegramAdminSend($chatId, $result['ok']
-                ? '✅ اکانت ساخته شد.\\nنام کاربری: ' . $state['data']['username'] . '\\nپلن: ' . $result['plan_name'] . '\\nانقضا: ' . ($result['expires_at'] ?: 'بدون انقضا')
+                ? "✅ اکانت ساخته شد.\nنام کاربری: " . $state['data']['username'] . "\nپلن: " . $result['plan_name'] . "\nانقضا: " . ($result['expires_at'] ?: 'بدون انقضا')
                 : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
             return;
         }

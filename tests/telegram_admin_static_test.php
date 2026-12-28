@@ -30,6 +30,7 @@ $checks = [
     'api/telegram_admin.php' => [
         'Mini App signed initData verified' => 'telegramAdminVerifyWebAppInitData',
         'write action requires one-time request id' => 'telegram_admin_action_requests',
+        'bulk, reset and disconnect are confirmed' => "['reset_traffic', 'disconnect', 'bulk']",
         'account list action exists' => "\$action === 'list'",
         'account detail action exists' => "\$action === 'detail'",
         'account update action exists' => "\$action === 'update'",
@@ -40,6 +41,9 @@ $checks = [
         'Mini App sends signed initData' => 'initData',
         'Mini App asks before creating' => 'showConfirm',
         'Mini App includes group selection' => 'groupId',
+        'Mini App can renew subscriptions' => "write('renew'",
+        'Mini App paginates the user list' => 'loadUsers(true)',
+        'Mini App can disconnect sessions' => "write('disconnect'",
         'Mini App includes account editing' => 'openDetail',
         'Mini App includes account deletion' => 'deleteAccount',
         'Mini App supports RADIUS attributes' => 'attributes',

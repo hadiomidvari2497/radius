@@ -9,6 +9,45 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/radius_attrs.php';
 require_once __DIR__ . '/radius_sync.php';
 
+/** Effective status shown in the Mini App; requires aliases a (accounts) and p (plans). */
+function telegramUserStatusSql(): string
+{
+    return "CASE WHEN a.status='disabled' THEN 'disabled'
+        WHEN a.status='expired' OR (a.plan_expires_at IS NOT NULL AND a.plan_expires_at<NOW()) THEN 'expired'
+        WHEN a.status='suspended' OR (p.total_limit_mb>0 AND a.used_upload_mb+a.used_download_mb>=p.total_limit_mb) THEN 'suspended'
+        ELSE 'active' END";
+}
+
+function telegramUserManagementStats(array $user): array
+{
+    $isAdmin = ($user['role_name'] ?? '') === 'admin';
+    $scope = $isAdmin ? '1=1' : 'a.owner_id=:uid';
+    $eff = telegramUserStatusSql();
+    $q = getPanelDB()->prepare("SELECT COUNT(*) total,
+        SUM(({$eff})='active') active, SUM(({$eff})='disabled') disabled,
+        SUM(({$eff})='expired') expired, SUM(({$eff})='suspended') suspended
+        FROM accounts a LEFT JOIN plans p ON p.id=a.plan_id WHERE {$scope}");
+    $q->execute($isAdmin ? [] : ['uid' => (int)$user['id']]);
+    return array_map('intval', $q->fetch() ?: []);
+}
+
+/** @return array<string,int> open sessions per username */
+function telegramUserOnlineCounts(array $usernames): array
+{
+    if (!$usernames) return [];
+    try {
+        $in = implode(',', array_fill(0, count($usernames), '?'));
+        $q = getRadiusDB()->prepare("SELECT username,COUNT(*) c FROM radacct WHERE acctstoptime IS NULL AND username IN ($in) GROUP BY username");
+        $q->execute(array_values($usernames));
+        $out = [];
+        foreach ($q->fetchAll() as $r) $out[(string)$r['username']] = (int)$r['c'];
+        return $out;
+    } catch (Throwable $e) {
+        error_log('Telegram online lookup failed: ' . $e->getMessage());
+        return [];
+    }
+}
+
 function telegramUserCanDelete(array $user): bool
 {
     if (($user['role_name'] ?? '') === 'admin') return true;
@@ -34,19 +73,11 @@ function telegramUserCanUseGroup(array $user, ?int $groupId): bool
 
 function telegramUserManagementBootstrap(array $user): array
 {
-    $isAdmin = ($user['role_name'] ?? '') === 'admin';
-    $scope = $isAdmin ? '1=1' : 'owner_id=:uid';
-    $q = getPanelDB()->prepare("SELECT COUNT(*) total,
-        SUM(status='active') active,
-        SUM(status='disabled') disabled,
-        SUM(plan_expires_at IS NOT NULL AND plan_expires_at<NOW() AND status<>'disabled') expired
-        FROM accounts WHERE {$scope}");
-    $q->execute($isAdmin ? [] : ['uid' => (int)$user['id']]);
     return [
         'groups' => telegramUserGroups($user),
         'attributes' => getRadiusAttributes(),
         'can_delete' => telegramUserCanDelete($user),
-        'stats' => $q->fetch() ?: [],
+        'stats' => telegramUserManagementStats($user),
     ];
 }
 
@@ -78,10 +109,10 @@ function telegramUserManagementList(array $user, string $term = '', string $stat
         $where[] = '(a.username LIKE :q1 OR a.full_name LIKE :q2 OR a.mobile LIKE :q3)';
         $params += ['q1' => '%' . $term . '%', 'q2' => '%' . $term . '%', 'q3' => '%' . $term . '%'];
     }
+    $eff = telegramUserStatusSql();
     if ($status !== '' && in_array($status, ['active', 'disabled', 'expired', 'suspended'], true)) {
-        if ($status === 'expired') $where[] = "a.plan_expires_at IS NOT NULL AND a.plan_expires_at<NOW() AND a.status<>'disabled'";
-        else $where[] = 'a.status=:status';
-        if ($status !== 'expired') $params['status'] = $status;
+        $where[] = "({$eff})=:status";
+        $params['status'] = $status;
     }
     if ($groupId !== null && $groupId > 0) {
         if (!telegramUserCanUseGroup($user, $groupId)) return [];
@@ -92,13 +123,18 @@ function telegramUserManagementList(array $user, string $term = '', string $stat
     $offset = max(0, min(1000000, $offset));
     $sql = 'SELECT a.id,a.username,a.full_name,a.mobile,a.status,a.group_id,a.plan_id,
                    a.plan_expires_at,a.used_upload_mb,a.used_download_mb,a.created_at,
-                   p.name AS plan_name,g.name AS group_name
+                   p.name AS plan_name,g.name AS group_name,p.total_limit_mb,
+                   TIMESTAMPDIFF(SECOND,NOW(),a.plan_expires_at) AS seconds_left,' . $eff . ' AS effective_status
             FROM accounts a LEFT JOIN plans p ON p.id=a.plan_id
             LEFT JOIN account_groups g ON g.id=a.group_id
-            WHERE ' . implode(' AND ', $where) . ' ORDER BY a.created_at DESC LIMIT ' . $limit . ' OFFSET ' . $offset;
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY a.created_at DESC,a.id DESC LIMIT ' . $limit . ' OFFSET ' . $offset;
     $q = getPanelDB()->prepare($sql);
     $q->execute($params);
-    return $q->fetchAll();
+    $rows = $q->fetchAll();
+    $online = telegramUserOnlineCounts(array_column($rows, 'username'));
+    foreach ($rows as &$row) $row['online'] = $online[$row['username']] ?? 0;
+    unset($row);
+    return $rows;
 }
 
 function telegramUserManagementDetail(array $user, int $accountId): ?array
@@ -112,6 +148,16 @@ function telegramUserManagementDetail(array $user, int $accountId): ?array
     $history->execute(['id' => $accountId]);
     $account['attributes'] = getAccountAttributes($accountId);
     $account['history'] = $history->fetchAll();
+    $account['sessions'] = [];
+    try {
+        $s = getRadiusDB()->prepare('SELECT acctsessionid AS session_id,nasipaddress AS nas_ip,callingstationid AS station,
+            acctstarttime AS started_at,acctinputoctets+acctoutputoctets AS bytes
+            FROM radacct WHERE acctstoptime IS NULL AND username=:u ORDER BY acctstarttime DESC LIMIT 20');
+        $s->execute(['u' => $account['username']]);
+        $account['sessions'] = $s->fetchAll();
+    } catch (Throwable $e) {
+        error_log('Telegram session lookup failed: ' . $e->getMessage());
+    }
     return $account;
 }
 
@@ -217,9 +263,9 @@ function telegramUserManagementUpdate(array $user, int $accountId, array $input)
     $groupId = !empty($input['group_id']) ? (int)$input['group_id'] : null;
     $planId = !empty($input['plan_id']) ? (int)$input['plan_id'] : null;
     $password = (string)($input['password'] ?? '');
-    if (mb_strlen($fullName) > 120 || mb_strlen($mobile) > 40 || mb_strlen($note) > 2000) return ['ok' => false, 'error' => 'طول یکی از فیلدها بیش از حد مجاز است.'];
+    if (mb_strlen($fullName) > 100 || mb_strlen($mobile) > 20 || mb_strlen($note) > 2000) return ['ok' => false, 'error' => 'طول یکی از فیلدها بیش از حد مجاز است.'];
     if ($password !== '' && (strlen($password) < 8 || strlen($password) > 128)) return ['ok' => false, 'error' => 'رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد.'];
-    if (!telegramUserCanUseGroup($user, $groupId)) return ['ok' => false, 'error' => 'به گروه انتخاب‌شده دسترسی ندارید.'];
+    if ($groupId !== null && $groupId !== (int)$account['group_id'] && !telegramUserCanUseGroup($user, $groupId)) return ['ok' => false, 'error' => 'به گروه انتخاب‌شده دسترسی ندارید.'];
     if ($planId && $planId !== (int)$account['plan_id'] && !telegramAdminCanUsePlan($user, $planId)) return ['ok' => false, 'error' => 'به پلن انتخاب‌شده دسترسی ندارید.'];
     $attrResult = telegramUserManagementValidateAttributes((array)($input['attributes'] ?? []));
     if (!$attrResult['ok']) return $attrResult;
@@ -254,7 +300,13 @@ function telegramUserManagementUpdate(array $user, int $accountId, array $input)
                 'exp' => $expires, 'ul' => $plan['upload_limit_mb'], 'dl' => $plan['download_limit_mb'],
                 'tl' => $plan['total_limit_mb'], 'note' => 'تغییر پلن از تلگرام']);
         }
+        $revive = $planChanged && $plan && in_array($account['status'], ['expired', 'suspended'], true);
+        if ($planChanged) {
+            $db->prepare('UPDATE accounts SET used_upload_mb=0,used_download_mb=0 WHERE id=:id')->execute(['id' => $accountId]);
+        }
+        if ($revive) $db->prepare("UPDATE accounts SET status='active' WHERE id=:id")->execute(['id' => $accountId]);
         $db->commit();
+        if ($revive) setAccountRadiusEnabled((string)$account['username'], true);
         if ($password !== '') syncAccountToRadius((string)$account['username'], $password);
         if ($planChanged) {
             setSimultaneousUse((string)$account['username'], (int)($plan['simultaneous_use'] ?? 1));
@@ -293,4 +345,61 @@ function telegramUserManagementDelete(array $user, int $accountId): array
     removeAccountFromRadius((string)$account['username']);
     telegramAdminAudit($user, 'telegram.account_deleted', 'account', (string)$accountId, ['username' => $account['username']]);
     return ['ok' => true, 'username' => $account['username']];
+}
+
+/**
+ * The usage cron recalculates traffic from radacct since plan_assigned_at, so
+ * that timestamp has to move too or the reset is undone on the next run.
+ */
+function telegramUserManagementResetTraffic(array $user, int $accountId): array
+{
+    $account = telegramUserManagementFindAccount($user, $accountId);
+    if (!$account) return ['ok' => false, 'error' => 'اکانت پیدا نشد یا اجازه دسترسی ندارید.'];
+    $revive = $account['status'] === 'suspended';
+    getPanelDB()->prepare('UPDATE accounts SET used_upload_mb=0,used_download_mb=0,plan_assigned_at=NOW(),status=:status WHERE id=:id')
+        ->execute(['status' => $revive ? 'active' : $account['status'], 'id' => $accountId]);
+    if ($revive) setAccountRadiusEnabled((string)$account['username'], true);
+    telegramAdminAudit($user, 'telegram.account_traffic_reset', 'account', (string)$accountId, ['username' => $account['username']]);
+    return ['ok' => true, 'username' => $account['username']];
+}
+
+function telegramUserManagementDisconnect(array $user, int $accountId, string $sessionId): array
+{
+    $account = telegramUserManagementFindAccount($user, $accountId);
+    if (!$account) return ['ok' => false, 'error' => 'اکانت پیدا نشد یا اجازه دسترسی ندارید.'];
+    // NAS address and secret come from the server, never from the client.
+    $q = getRadiusDB()->prepare('SELECT nasipaddress FROM radacct WHERE acctstoptime IS NULL AND username=:u AND acctsessionid=:sid LIMIT 1');
+    $q->execute(['u' => $account['username'], 'sid' => $sessionId]);
+    $nasIp = $q->fetchColumn();
+    if (!$nasIp) return ['ok' => false, 'error' => 'این نشست دیگر فعال نیست.'];
+    $q = getPanelDB()->prepare('SELECT nas_ip,secret FROM nas_devices WHERE nas_ip=:ip');
+    $q->execute(['ip' => $nasIp]);
+    $nas = $q->fetch();
+    if (!$nas) return ['ok' => false, 'error' => 'NAS این نشست در پنل تعریف نشده است.'];
+    $result = disconnectActiveSession((string)$account['username'], (string)$nas['nas_ip'], (string)$nas['secret'], $sessionId);
+    if (!$result['success']) {
+        error_log('Telegram disconnect failed: ' . $result['message']);
+        return ['ok' => false, 'error' => 'NAS درخواست قطع اتصال را تأیید نکرد.'];
+    }
+    telegramAdminAudit($user, 'telegram.session_disconnected', 'account', (string)$accountId, ['username' => $account['username']]);
+    return ['ok' => true];
+}
+
+function telegramUserManagementBulk(array $user, array $ids, string $operation): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    if (!$ids || count($ids) > 50) return ['ok' => false, 'error' => 'بین ۱ تا ۵۰ کاربر انتخاب کنید.'];
+    if (!in_array($operation, ['enable', 'disable', 'delete'], true)) return ['ok' => false, 'error' => 'عملیات گروهی معتبر نیست.'];
+    $done = 0;
+    foreach ($ids as $id) {
+        try {
+            $r = $operation === 'delete'
+                ? telegramUserManagementDelete($user, $id)
+                : telegramUserManagementSetStatus($user, $id, $operation === 'enable' ? 'active' : 'disabled');
+            if ($r['ok']) $done++;
+        } catch (Throwable $e) {
+            error_log('Telegram bulk operation failed: ' . $e->getMessage());
+        }
+    }
+    return ['ok' => true, 'done' => $done, 'failed' => count($ids) - $done];
 }
