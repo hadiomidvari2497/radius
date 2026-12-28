@@ -147,7 +147,7 @@ function telegramUserManagementCreate(array $user, array $input): array
     $planId = !empty($input['plan_id']) ? (int)$input['plan_id'] : null;
     if (!preg_match('/^[a-zA-Z0-9_.\-]{3,64}$/', $username)) return ['ok' => false, 'error' => 'فرمت نام کاربری معتبر نیست.'];
     if (strlen($password) < 8 || strlen($password) > 128) return ['ok' => false, 'error' => 'رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد.'];
-    if (mb_strlen($fullName) > 120 || mb_strlen($mobile) > 40 || mb_strlen($note) > 2000) return ['ok' => false, 'error' => 'طول یکی از فیلدها بیش از حد مجاز است.'];
+    if (mb_strlen($fullName) > 100 || mb_strlen($mobile) > 20 || mb_strlen($note) > 2000) return ['ok' => false, 'error' => 'طول یکی از فیلدها بیش از حد مجاز است.'];
     if (!telegramUserCanUseGroup($user, $groupId)) return ['ok' => false, 'error' => 'به گروه انتخاب‌شده دسترسی ندارید.'];
     if ($planId && !telegramAdminCanUsePlan($user, $planId)) return ['ok' => false, 'error' => 'به پلن انتخاب‌شده دسترسی ندارید.'];
     $attrResult = telegramUserManagementValidateAttributes((array)($input['attributes'] ?? []));
