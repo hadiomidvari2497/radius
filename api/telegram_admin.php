@@ -46,14 +46,6 @@ $action = (string)($input['action'] ?? '');
 
 try {
     if ($action === 'bootstrap') {
-        $scope = $isAdmin ? '1=1' : 'owner_id=:uid';
-        $q = $db->prepare("SELECT COUNT(*) total,
-            SUM(status='active') active,
-            SUM(status='disabled') disabled,
-            SUM(plan_expires_at IS NOT NULL AND plan_expires_at<NOW() AND status<>'disabled') expired
-            FROM accounts WHERE {$scope}");
-        $q->execute($isAdmin ? [] : ['uid' => (int)$user['id']]);
-        $stats = $q->fetch() ?: [];
         if ($isAdmin) {
             $p = $db->query('SELECT id,name,duration_days,total_limit_mb,upload_limit_mb,download_limit_mb FROM plans WHERE is_active=1 ORDER BY name');
         } else {
@@ -69,12 +61,7 @@ try {
         telegramAdminApiReply([
             'ok' => true,
             'user' => ['username' => $user['username'], 'role' => $user['role_name']],
-            'stats' => [
-                'total' => (int)($stats['total'] ?? 0),
-                'active' => (int)($stats['active'] ?? 0),
-                'expired' => (int)($stats['expired'] ?? 0),
-                'disabled' => (int)($stats['disabled'] ?? 0),
-            ],
+            'stats' => $context['stats'],
             'plans' => $p->fetchAll(),
             'groups' => $context['groups'],
             'attributes' => $context['attributes'],
@@ -104,8 +91,10 @@ try {
         telegramAdminApiReply(['ok' => true, 'account' => $account]);
     }
 
-    if ($action === 'create' || $action === 'update' || $action === 'renew' || $action === 'set_status' || $action === 'delete') {
-        if (in_array($action, ['renew', 'set_status', 'delete'], true) && empty($input['confirmed'])) {
+    if (in_array($action, ['create', 'update', 'renew', 'set_status', 'delete', 'reset_traffic', 'disconnect', 'bulk'], true)) {
+        $needsConfirm = in_array($action, ['renew', 'set_status', 'delete'], true)
+            || in_array($action, ['reset_traffic', 'disconnect', 'bulk'], true);
+        if ($needsConfirm && empty($input['confirmed'])) {
             telegramAdminApiReply(['ok' => false, 'error' => 'برای این عملیات تأیید نهایی لازم است.'], 422);
         }
         telegramAdminApiClaimRequest($db, $user, $input, $action);
@@ -117,6 +106,12 @@ try {
             $result = telegramAdminRenewAccount($user, (int)($input['account_id'] ?? 0), (int)($input['plan_id'] ?? 0));
         } elseif ($action === 'set_status') {
             $result = telegramUserManagementSetStatus($user, (int)($input['account_id'] ?? 0), (string)($input['status'] ?? ''));
+        } elseif ($action === 'reset_traffic') {
+            $result = telegramUserManagementResetTraffic($user, (int)($input['account_id'] ?? 0));
+        } elseif ($action === 'disconnect') {
+            $result = telegramUserManagementDisconnect($user, (int)($input['account_id'] ?? 0), (string)($input['session_id'] ?? ''));
+        } elseif ($action === 'bulk') {
+            $result = telegramUserManagementBulk($user, (array)($input['ids'] ?? []), (string)($input['operation'] ?? ''));
         } else {
             $result = telegramUserManagementDelete($user, (int)($input['account_id'] ?? 0));
         }
