@@ -107,7 +107,7 @@ function telegramUserManagementDetail(array $user, int $accountId): ?array
     if (!$account) return null;
     $history = getPanelDB()->prepare(
         'SELECT plan_name_snapshot,assigned_at,expires_at,note
-         FROM account_plan_history WHERE account_id=:id ORDER BY created_at DESC LIMIT 10'
+         FROM account_plan_history WHERE account_id=:id ORDER BY assigned_at DESC LIMIT 10'
     );
     $history->execute(['id' => $accountId]);
     $account['attributes'] = getAccountAttributes($accountId);

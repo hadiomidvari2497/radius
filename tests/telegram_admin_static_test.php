@@ -19,6 +19,7 @@ $checks = [
     ],
     'includes/telegram_user_management.php' => [
         'account ownership is enforced for non-admins' => "AND a.owner_id=:uid",
+        'account plan history uses its real timestamp column' => 'ORDER BY assigned_at DESC LIMIT 10',
         'groups are scoped to linked panel user' => 'account_groups WHERE owner_id=:uid',
         'reseller delete permission is enforced' => 'can_delete_accounts',
         'full account fields are supported' => 'full_name=:fn,mobile=:mobile,group_id=:gid,note=:note',
