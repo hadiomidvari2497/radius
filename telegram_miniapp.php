@@ -58,6 +58,7 @@ header('X-Content-Type-Options: nosniff');
      <div class="field wide"><label for="note">یادداشت مدیریتی</label><textarea id="note" maxlength="2000" placeholder="توضیحات داخلی درباره این کاربر…"></textarea></div>
     </div>
    </div>
+   <div class="section-card" id="accountSummary" hidden><h4>وضعیت و مصرف</h4><div class="attr-hint" id="summaryText"></div></div>
    <div class="section-card" id="attributesCard"><h4>ویژگی‌های اختصاصی RADIUS</h4><div class="attrs" id="attributes"></div><div class="attr-hint">مقادیر این بخش همراه با حساب در RADIUS همگام‌سازی می‌شوند.</div></div>
    <div class="actions"><button class="btn primary" type="submit" id="saveAccount">ذخیره اطلاعات</button><button class="btn soft" type="button" data-close>انصراف</button></div>
    <div id="accountActions" class="actions" hidden><button class="btn soft" type="button" id="toggleStatus">غیرفعال‌کردن کاربر</button><button class="btn danger" type="button" id="deleteAccount" hidden>حذف دائمی</button></div>
@@ -121,7 +122,7 @@ header('X-Content-Type-Options: nosniff');
  document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',closeEditor));
  $('editor').addEventListener('click',e=>{if(e.target===$('editor'))closeEditor();});
  $('newUser').addEventListener('click',()=>{
-  editing=null;$('accountForm').reset();$('accountId').value='';$('editorTitle').textContent='ساخت کاربر جدید';$('usernameWrap').hidden=false;$('username').required=true;$('password').required=true;$('password').placeholder='رمز اولیه کاربر';$('passwordHint').textContent='(اجباری)';$('accountActions').hidden=true;$('accountHistory').hidden=true;fillSelect($('groupId'),groups,'بدون گروه');fillSelect($('planId'),plans,'بدون پلن');renderAttributeFields();openEditor();
+  editing=null;$('accountForm').reset();$('accountId').value='';$('editorTitle').textContent='ساخت کاربر جدید';$('usernameWrap').hidden=false;$('username').required=true;$('password').required=true;$('password').placeholder='رمز اولیه کاربر';$('passwordHint').textContent='(اجباری)';$('accountActions').hidden=true;$('accountHistory').hidden=true;$('accountSummary').hidden=true;fillSelect($('groupId'),groups,'بدون گروه');fillSelect($('planId'),plans,'بدون پلن');renderAttributeFields();openEditor();
  });
  async function openDetail(id){
   try{
@@ -131,6 +132,7 @@ header('X-Content-Type-Options: nosniff');
    $('fullName').value=a.full_name||'';$('mobile').value=a.mobile||'';$('note').value=a.note||'';
    fillSelect($('groupId'),groups,'بدون گروه',a.group_id);fillSelect($('planId'),plans,'بدون پلن',a.plan_id);
    renderAttributeFields(attributeMap(a.attributes));
+   $('accountSummary').hidden=false;$('summaryText').textContent='شناسه: '+a.id+' · ایجاد: '+(a.created_at||'—')+' · آپلود: '+Number(a.used_upload_mb||0).toLocaleString('fa-IR')+' MB · دانلود: '+Number(a.used_download_mb||0).toLocaleString('fa-IR')+' MB · سقف کل پلن: '+(a.total_limit_mb==null?'نامحدود':Number(a.total_limit_mb).toLocaleString('fa-IR')+' MB');
    $('accountActions').hidden=false;$('toggleStatus').textContent=a.status==='disabled'?'فعال‌کردن کاربر':'غیرفعال‌کردن کاربر';$('deleteAccount').hidden=!canDelete;
    const history=$('accountHistory');history.hidden=!(a.history||[]).length;history.replaceChildren();
    if((a.history||[]).length){const title=document.createElement('strong');title.textContent='سوابق پلن';history.append(title);for(const h of a.history){const line=document.createElement('div');line.textContent=(h.plan_name_snapshot||'پلن')+' · '+(h.expires_at||'بدون انقضا')+' · '+(h.assigned_at||'');history.append(line);}}
