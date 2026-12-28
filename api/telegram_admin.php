@@ -58,6 +58,7 @@ try {
             $p->execute(['uid' => (int)$user['id'], 'rid' => (int)$user['id']]);
         }
         $context = telegramUserManagementBootstrap($user);
+        telegramAdminAudit($user, 'telegram.miniapp_opened', 'telegram');
         telegramAdminApiReply([
             'ok' => true,
             'user' => ['username' => $user['username'], 'role' => $user['role_name']],
@@ -82,12 +83,14 @@ try {
         $status = trim((string)($input['status'] ?? ''));
         $offset = max(0, min(1000000, (int)($input['offset'] ?? 0)));
         $accounts = telegramUserManagementList($user, $term, $status, $groupId, 40, $offset);
+        telegramAdminAudit($user, $action === 'search' ? 'telegram.accounts_searched' : 'telegram.accounts_listed', 'account', null, ['query_used' => $term !== '', 'status_filter' => $status !== '', 'group_filter' => $groupId !== null, 'offset' => $offset]);
         telegramAdminApiReply(['ok' => true, 'accounts' => $accounts, 'has_more' => count($accounts) === 40, 'next_offset' => $offset + count($accounts)]);
     }
 
     if ($action === 'detail') {
         $account = telegramUserManagementDetail($user, (int)($input['account_id'] ?? 0));
         if (!$account) telegramAdminApiReply(['ok' => false, 'error' => 'اکانت پیدا نشد یا اجازه دسترسی ندارید.'], 404);
+        telegramAdminAudit($user, 'telegram.account_viewed', 'account', (string)$account['id']);
         telegramAdminApiReply(['ok' => true, 'account' => $account]);
     }
 
@@ -115,11 +118,16 @@ try {
         } else {
             $result = telegramUserManagementDelete($user, (int)($input['account_id'] ?? 0));
         }
+        if (empty($result['ok'])) {
+            telegramAdminAudit($user, 'telegram.' . $action . '.failed', 'account', isset($input['account_id']) ? (string)(int)$input['account_id'] : null,
+                ['reason' => (string)($result['error'] ?? 'operation_failed')], 'failure');
+        }
         telegramAdminApiReply($result);
     }
 
     telegramAdminApiReply(['ok' => false, 'error' => 'Unknown action'], 400);
 } catch (Throwable $e) {
+    telegramAdminAudit($user, 'telegram.miniapp_api_failed', 'telegram', null, ['action' => $action, 'exception' => get_class($e)], 'failure');
     error_log('Telegram Mini App API failed: ' . $e->getMessage());
     telegramAdminApiReply(['ok' => false, 'error' => 'خطای داخلی؛ دوباره تلاش کنید.'], 500);
 }
