@@ -6,6 +6,7 @@
 require_once __DIR__ . '/mfa.php';
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/radius_sync.php';
+require_once __DIR__ . '/telegram_user_management.php';
 
 function telegramAdminApi(string $method, array $payload): array
 {
@@ -96,9 +97,9 @@ function telegramAdminMenu(string $chatId, array $user): void
     $name = $user['full_name'] ?: $user['username'];
     $keyboard = [];
     if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
-        $keyboard[] = [['text' => '🚀 ورود به پنل کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php']]];
+        $keyboard[] = [['text' => '👥 مدیریت کامل کاربران', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php']]];
     }
-    $keyboard[] = [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 آخرین اکانت‌ها', 'callback_data' => 'adm:accounts']];
+    $keyboard[] = [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 فهرست و ویرایش کاربران', 'callback_data' => 'adm:accounts']];
     $keyboard[] = [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']];
     $keyboard[] = [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']];
     $keyboard[] = [['text' => '❔ راهنما', 'callback_data' => 'adm:help']];
@@ -143,15 +144,17 @@ function telegramAdminAccounts(string $chatId, array $user, string $search = '')
         telegramAdminSend($chatId, 'اکانتی پیدا نشد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
         return;
     }
-    $lines = ['👥 اکانت‌ها:'];
+    $lines = ['👥 برای مشاهده جزئیات و ویرایش، یک اکانت را انتخاب کنید:'];
+    $keyboard = [];
     foreach ($rows as $a) {
         $expiry = $a['plan_expires_at'] ? date('Y/m/d', strtotime($a['plan_expires_at'])) : 'بدون انقضا';
         $plan = $a['plan_name'] ?: 'بدون پلن';
         $lines[] = "• {$a['username']} | {$plan} | {$expiry}";
+        $label = (string)($a['full_name'] ?: $a['username']);
+        $keyboard[] = [['text' => '👤 ' . mb_substr($label, 0, 32) . ' · ' . $a['username'], 'callback_data' => 'adm:account:' . (int)$a['id']]];
     }
-    telegramAdminSend($chatId, implode("\n", $lines), [
-        [['text' => '🔎 جست‌وجو', 'callback_data' => 'adm:search'], ['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']],
-    ]);
+    $keyboard[] = [['text' => '🔎 جست‌وجو', 'callback_data' => 'adm:search'], ['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']];
+    telegramAdminSend($chatId, implode("\n", $lines), $keyboard);
     telegramAdminAudit($user, 'telegram.accounts_listed', 'account', null, ['search_used' => $search !== '']);
 }
 
@@ -388,6 +391,26 @@ function telegramAdminHandleUpdate(array $update): void
                 telegramAdminSend($chatId, $result['ok']
                     ? '✅ تمدید انجام شد.\\nاکانت: ' . $result['username'] . '\\nپلن: ' . $result['plan_name'] . '\\nانقضا: ' . ($result['expires_at'] ?: 'بدون انقضا')
                     : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+            }
+        } elseif (preg_match('/^adm:account:(\\d+)$/', $action, $m)) {
+            $account = telegramUserManagementFindAccount($user, (int)$m[1]);
+            if (!$account) {
+                telegramAdminSend($chatId, 'اکانت پیدا نشد یا اجازه دسترسی ندارید.');
+            } else {
+                $expiry = $account['plan_expires_at'] ?: 'بدون انقضا';
+                $status = (string)$account['status'];
+                $detail = "👤 جزئیات اکانت\\n\\nنام کاربری: {$account['username']}\\nنام: " . ($account['full_name'] ?: '—')
+                    . "\\nموبایل: " . ($account['mobile'] ?: '—')
+                    . "\\nگروه: " . ($account['group_name'] ?: 'بدون گروه')
+                    . "\\nپلن: " . ($account['plan_name'] ?: 'بدون پلن')
+                    . "\\nوضعیت: {$status}\\nانقضا: {$expiry}\\n\\nبرای ویرایش همه جزئیات وارد Mini App شوید.";
+                $keyboard = [];
+                if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
+                    $keyboard[] = [['text' => '✏️ مشاهده و ویرایش کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php?account_id=' . (int)$account['id']]]];
+                }
+                $keyboard[] = [['text' => '↩️ بازگشت به فهرست', 'callback_data' => 'adm:accounts'], ['text' => '🏠 منوی اصلی', 'callback_data' => 'adm:menu']];
+                telegramAdminSend($chatId, $detail, $keyboard);
+                telegramAdminAudit($user, 'telegram.account_viewed', 'account', (string)$account['id']);
             }
         } elseif ($action === 'adm:help') {
             telegramAdminSend($chatId, 'از منوی ربات برای مشاهده آمار، فهرست اکانت‌ها و جست‌وجو استفاده کنید. عملیات تغییردهنده پس از پیاده‌سازی با تأیید نهایی انجام خواهند شد.', [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
