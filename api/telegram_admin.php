@@ -93,8 +93,9 @@ try {
         if (mb_strlen($term) > 80) telegramAdminApiReply(['ok' => false, 'error' => 'عبارت جست‌وجو بیش از حد طولانی است.'], 422);
         $groupId = isset($input['group_id']) && (int)$input['group_id'] > 0 ? (int)$input['group_id'] : null;
         $status = trim((string)($input['status'] ?? ''));
-        $accounts = telegramUserManagementList($user, $term, $status, $groupId, 40);
-        telegramAdminApiReply(['ok' => true, 'accounts' => $accounts]);
+        $offset = max(0, min(1000000, (int)($input['offset'] ?? 0)));
+        $accounts = telegramUserManagementList($user, $term, $status, $groupId, 40, $offset);
+        telegramAdminApiReply(['ok' => true, 'accounts' => $accounts, 'has_more' => count($accounts) === 40, 'next_offset' => $offset + count($accounts)]);
     }
 
     if ($action === 'detail') {
