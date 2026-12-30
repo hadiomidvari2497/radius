@@ -77,6 +77,14 @@ if ($failed) {
     fwrite(STDERR, "Telegram admin checks failed:\n - " . implode("\n - ", $failed) . "\n");
     exit(1);
 }
+$subscriber = (string)file_get_contents(__DIR__ . '/../includes/telegram_subscriber.php');
+foreach (["hash('sha256', $token)", 'foreach (telegramSubscriberAccounts($chatId)', "status='pending'"] as $needle) {
+    if (!str_contains($subscriber, $needle)) {
+        fwrite(STDERR, "FAIL: subscriber safeguard missing: {$needle}\n");
+        exit(1);
+    }
+}
+
 $delivery = (string)file_get_contents(__DIR__ . '/../includes/telegram_delivery.php');
 foreach (['telegramTasksAlive()', 'telegram_scheduled_deletions', 'auth-user-pass', 'OVPN_ACCESS_SERVER_USERNAME'] as $needle) {
     if (!str_contains($delivery, $needle)) {

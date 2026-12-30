@@ -291,6 +291,8 @@ function telegramAdminRenewAccount(array $user, int $accountId, int $planId): ar
         setSimultaneousUse((string)$account['username'], (int)$plan['simultaneous_use']);
         setAccountExpiration((string)$account['username'], $expires);
         telegramAdminAudit($user, 'telegram.account_renewed', 'account', (string)$accountId, ['plan_id' => $planId]);
+        require_once __DIR__ . '/telegram_subscriber.php';
+        telegramSubscriberResolveRenewal($accountId, $expires);
         return ['ok' => true, 'username' => $account['username'], 'plan_name' => $plan['name'], 'expires_at' => $expires];
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
@@ -339,9 +341,25 @@ function telegramAdminHandleUpdate(array $update): void
         return;
     }
 
+    // Subscriber routes are authorised by their own link, not by a panel identity.
+    if (preg_match('/^\/start\s+s_([a-f0-9]{32})$/', $text, $m)) {
+        require_once __DIR__ . '/telegram_subscriber.php';
+        telegramSubscriberLink($chatId, $m[1]);
+        return;
+    }
+    $subData = is_array($callback) ? (string)($callback['data'] ?? '') : '';
     $user = telegramAdminIdentity($chatId);
+    if (str_starts_with($subData, 'sub:') || $text === '/my' || (!$user && ($text === '/start' || $text === '/menu'))) {
+        require_once __DIR__ . '/telegram_subscriber.php';
+        if ($subData !== '') {
+            telegramAdminApi('answerCallbackQuery', ['callback_query_id' => (string)($callback['id'] ?? '')]);
+            telegramSubscriberCallback($chatId, $subData);
+        } else {
+            telegramSubscriberMenu($chatId);
+        }
+        return;
+    }
     if (!$user) {
-        if ($text === '/start' || $text === '/menu') telegramAdminSend($chatId, 'برای استفاده مدیریتی، ابتدا تلگرام را از بخش امنیت حساب پنل HD Radius متصل و تأیید کنید.');
         if (is_array($callback)) telegramAdminApi('answerCallbackQuery', ['callback_query_id' => (string)$callback['id'], 'text' => 'ابتدا تلگرام را به حساب پنل متصل کنید.', 'show_alert' => true]);
         return;
     }
@@ -360,7 +378,14 @@ function telegramAdminHandleUpdate(array $update): void
         if ($action === 'adm:menu') { telegramAdminStateClear($chatId); telegramAdminMenu($chatId, $user); }
         elseif ($action === 'adm:stats') telegramAdminStats($chatId, $user);
         elseif ($action === 'adm:accounts') telegramAdminAccounts($chatId, $user);
-        elseif (preg_match('/^adm:renewacc:(\d+)$/', $action, $m)) {
+        elseif (preg_match('/^adm:req(ok|no):(\d+)$/', $action, $m)) {
+            require_once __DIR__ . '/telegram_subscriber.php';
+            telegramSubscriberDecideRenewal($chatId, $user, (int)$m[2], $m[1] === 'ok');
+        } elseif (preg_match('/^adm:link:(\d+)$/', $action, $m)) {
+            require_once __DIR__ . '/telegram_subscriber.php';
+            $r = telegramSubscriberSendLink($chatId, $user, (int)$m[1]);
+            if (!$r['ok']) telegramAdminSend($chatId, '❌ ' . $r['error']);
+        } elseif (preg_match('/^adm:renewacc:(\d+)$/', $action, $m)) {
             $account = telegramUserManagementFindAccount($user, (int)$m[1]);
             if (!$account) {
                 telegramAdminSend($chatId, 'اکانت پیدا نشد یا اجازه دسترسی ندارید.');
@@ -428,6 +453,7 @@ function telegramAdminHandleUpdate(array $update): void
                 if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
                     $keyboard[] = [['text' => '✏️ مشاهده و ویرایش کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php?account_id=' . (int)$account['id']]]];
                 }
+                $keyboard[] = [['text' => '🔗 لینک اتصال مشترک', 'callback_data' => 'adm:link:' . (int)$account['id']]];
                 $keyboard[] = [['text' => '📄 دریافت فایل OVPN', 'callback_data' => 'adm:ovpn:' . (int)$account['id']]];
                 $keyboard[] = [['text' => '↩️ بازگشت به فهرست', 'callback_data' => 'adm:accounts'], ['text' => '🏠 منوی اصلی', 'callback_data' => 'adm:menu']];
                 telegramAdminSend($chatId, $detail, $keyboard);
