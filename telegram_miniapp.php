@@ -131,6 +131,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
      <div class="field"><label for="note">یادداشت</label><textarea id="note" rows="3" maxlength="2000"></textarea></div>
     </div>
     <div class="stack" id="dangerZone">
+     <button class="btn" type="button" id="sendLink">لینک اتصال مشترک به ربات</button>
      <button class="btn" type="button" id="sendProfile">ارسال فایل OVPN به چت</button>
      <button class="btn" type="button" id="toggleStatus"></button>
      <button class="btn danger" type="button" id="deleteAccount">حذف دائمی کاربر</button>
@@ -365,6 +366,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
   finish(await write('set_status', {account_id:Number(editing.id), status:next}, (next === 'active' ? 'فعال‌کردن ' : 'غیرفعال‌کردن ') + editing.username + '؟', 'وضعیت کاربر تغییر کرد.'));
  };
  $('deleteAccount').onclick = async () => finish(await write('delete', {account_id:Number(editing.id)}, 'حذف دائمی ' + editing.username + '؟ قابل بازگشت نیست.', 'کاربر حذف شد.'));
+ $('sendLink').onclick = () => write('send_link', {account_id:Number(editing.id)}, null, 'لینک در چت ربات ارسال شد؛ آن را برای مشترک فوروارد کنید.');
  $('sendProfile').onclick = () => write('send_profile', {account_id:Number(editing.id)}, null, 'فایل در چت ربات ارسال شد.');
  $('generate').onclick = () => {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';

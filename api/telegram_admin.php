@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/telegram_admin.php';
 require_once __DIR__ . '/../includes/telegram_user_management.php';
 require_once __DIR__ . '/../includes/telegram_delivery.php';
+require_once __DIR__ . '/../includes/telegram_subscriber.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -95,7 +96,7 @@ try {
         telegramAdminApiReply(['ok' => true, 'account' => $account]);
     }
 
-    if (in_array($action, ['create', 'update', 'renew', 'set_status', 'delete', 'reset_traffic', 'disconnect', 'bulk', 'send_profile'], true)) {
+    if (in_array($action, ['create', 'update', 'renew', 'set_status', 'delete', 'reset_traffic', 'disconnect', 'bulk', 'send_profile', 'send_link'], true)) {
         $needsConfirm = in_array($action, ['renew', 'set_status', 'delete'], true)
             || in_array($action, ['reset_traffic', 'disconnect', 'bulk'], true);
         if ($needsConfirm && empty($input['confirmed'])) {
@@ -116,6 +117,8 @@ try {
             $result = telegramUserManagementDisconnect($user, (int)($input['account_id'] ?? 0), (string)($input['session_id'] ?? ''));
         } elseif ($action === 'send_profile') {
             $result = telegramSendProfile((string)$verified['telegram_user']['id'], $user, (int)($input['account_id'] ?? 0));
+        } elseif ($action === 'send_link') {
+            $result = telegramSubscriberSendLink((string)$verified['telegram_user']['id'], $user, (int)($input['account_id'] ?? 0));
         } elseif ($action === 'bulk') {
             $result = telegramUserManagementBulk($user, (array)($input['ids'] ?? []), (string)($input['operation'] ?? ''));
         } else {
