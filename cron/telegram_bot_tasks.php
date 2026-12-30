@@ -14,6 +14,16 @@ try {
     telegramProcessDeletions();
     setSetting('telegram_tasks_last_run', (string)time());
     telegramProcessUserAlerts();
+    // Registers the command list behind Telegram's "Menu" button; runs until it succeeds once.
+    if (getSetting('telegram_commands_version', '') !== '1') {
+        $r = telegramAdminApi('setMyCommands', ['commands' => [
+            ['command' => 'start', 'description' => 'شروع'],
+            ['command' => 'login', 'description' => 'ورود به حساب VPN'],
+            ['command' => 'my', 'description' => 'حساب VPN من'],
+            ['command' => 'cancel', 'description' => 'لغو'],
+        ]]);
+        if ($r['ok']) setSetting('telegram_commands_version', '1');
+    }
 } catch (Throwable $e) {
     error_log('Telegram bot tasks failed: ' . $e->getMessage());
     exit(1);
