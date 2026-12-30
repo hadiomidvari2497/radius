@@ -102,6 +102,7 @@ function telegramAdminMenu(string $chatId, array $user): void
     $keyboard[] = [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 فهرست و ویرایش کاربران', 'callback_data' => 'adm:accounts']];
     $keyboard[] = [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']];
     $keyboard[] = [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']];
+    $keyboard[] = [['text' => '📣 پیام همگانی', 'callback_data' => 'adm:broadcast'], ['text' => '📤 ارسال OVPN به همه', 'callback_data' => 'adm:ovpnall']];
     $keyboard[] = [['text' => '👤 حساب VPN من', 'callback_data' => 'sub:menu'], ['text' => '❔ راهنما', 'callback_data' => 'adm:help']];
     telegramAdminSend($chatId, "سلام {$name} 👋\nپنل مدیریتی HD Radius\nنقش: {$role}\n\nعملیات موردنظر را انتخاب کنید:", $keyboard);
 }
@@ -379,6 +380,13 @@ function telegramAdminHandleUpdate(array $update): void
         return;
     }
 
+    if (is_array($message) && !str_starts_with($text, '/')) {
+        require_once __DIR__ . '/telegram_subscriber.php';
+        $repliedTo = (int)($message['reply_to_message']['message_id'] ?? 0);
+        if ($repliedTo && telegramSupportReply($chatId, $user, $repliedTo, $text)) return;
+        if ($text !== '' && telegramBroadcastInput($chatId, $user, $text)) return;
+    }
+
     // Record interaction metadata only; never persist message text or credentials.
     telegramAdminAudit($user, 'telegram.interaction', 'telegram', null, [
         'interaction_type' => is_array($callback) ? 'callback' : 'message',
@@ -393,7 +401,10 @@ function telegramAdminHandleUpdate(array $update): void
         if ($action === 'adm:menu') { telegramAdminStateClear($chatId); telegramAdminMenu($chatId, $user); }
         elseif ($action === 'adm:stats') telegramAdminStats($chatId, $user);
         elseif ($action === 'adm:accounts') telegramAdminAccounts($chatId, $user);
-        elseif (preg_match('/^adm:req(ok|no):(\d+)$/', $action, $m)) {
+        elseif (in_array($action, ['adm:broadcast', 'adm:broadcastok', 'adm:ovpnall', 'adm:ovpnallok'], true)) {
+            require_once __DIR__ . '/telegram_subscriber.php';
+            telegramBroadcastCallback($chatId, $user, $action);
+        } elseif (preg_match('/^adm:req(ok|no):(\d+)$/', $action, $m)) {
             require_once __DIR__ . '/telegram_subscriber.php';
             telegramSubscriberDecideRenewal($chatId, $user, (int)$m[2], $m[1] === 'ok');
         } elseif (preg_match('/^adm:link:(\d+)$/', $action, $m)) {
