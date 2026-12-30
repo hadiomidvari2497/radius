@@ -151,26 +151,38 @@ function telegramProcessUserAlerts(): void
 
     $seen = $db->prepare('SELECT 1 FROM telegram_user_alert_log WHERE account_id=:a AND chat_id=:c AND kind=:k AND cycle_key=:y');
     $mark = $db->prepare('INSERT IGNORE INTO telegram_user_alert_log (account_id,chat_id,kind,cycle_key) VALUES (:a,:c,:k,:y)');
+    $subscriber = $db->prepare('SELECT chat_id FROM telegram_subscribers WHERE account_id=:a');
     $sentCount = 0;
     foreach ($accounts as $a) {
         $ownerQuery->execute(['id' => (int)$a['owner_id']]);
-        $chats = $ownerQuery->fetchAll(PDO::FETCH_COLUMN) ?: $admins;
+        $operators = $ownerQuery->fetchAll(PDO::FETCH_COLUMN) ?: $admins;
+        $subscriber->execute(['a' => (int)$a['id']]);
+        $customer = (string)($subscriber->fetchColumn() ?: '');
         $cycle = sha1($a['plan_assigned_at'] . '|' . $a['plan_expires_at']);
+        $who = $a['username'] . ($a['full_name'] ? ' (' . $a['full_name'] . ')' : '');
+        $used = round($a['used']) . ' از ' . (int)$a['total_limit_mb'] . ' مگابایت';
         foreach (['expiry' => (int)$a['expiring'], 'usage' => (int)$a['heavy']] as $kind => $due) {
             if (!$due) continue;
-            foreach ($chats as $chat) {
-                $key = ['a' => (int)$a['id'], 'c' => (string)$chat, 'k' => $kind, 'y' => $cycle];
+            $messages = [];
+            $text = $kind === 'expiry'
+                ? "⏰ اشتراک {$who} رو به پایان است.\nانقضا: {$a['plan_expires_at']}"
+                : "📶 {$who} بیش از {$percent}٪ حجمش را مصرف کرده است.\nمصرف: {$used}";
+            foreach ($operators as $chat) $messages[] = [(string)$chat, $kind, $text, 'adm:renewacc:' . (int)$a['id'], '🔄 تمدید'];
+            if ($customer !== '') {
+                $mine = $kind === 'expiry'
+                    ? "⏰ اشتراک {$a['username']} تا {$a['plan_expires_at']} تمام می‌شود."
+                    : "📶 بیش از {$percent}٪ حجم {$a['username']} مصرف شده است.\nمصرف: {$used}";
+                $messages[] = [$customer, 'sub_' . $kind, $mine, 'sub:renew:' . (int)$a['id'], '🔄 درخواست تمدید'];
+            }
+            foreach ($messages as [$chat, $logKind, $body, $callback, $label]) {
+                $key = ['a' => (int)$a['id'], 'c' => $chat, 'k' => $logKind, 'y' => $cycle];
                 $seen->execute($key);
                 if ($seen->fetchColumn()) continue;
-                $who = $a['username'] . ($a['full_name'] ? ' (' . $a['full_name'] . ')' : '');
-                $text = $kind === 'expiry'
-                    ? "⏰ اشتراک {$who} رو به پایان است.\nانقضا: {$a['plan_expires_at']}"
-                    : "📶 {$who} بیش از {$percent}٪ حجمش را مصرف کرده است.\nمصرف: " . round($a['used']) . ' از ' . (int)$a['total_limit_mb'] . ' مگابایت';
-                $r = telegramAdminApi('sendMessage', ['chat_id' => (string)$chat, 'text' => $text,
-                    'reply_markup' => ['inline_keyboard' => [[['text' => '🔄 تمدید', 'callback_data' => 'adm:renewacc:' . (int)$a['id']]]]]]);
+                $r = telegramAdminApi('sendMessage', ['chat_id' => $chat, 'text' => $body,
+                    'reply_markup' => ['inline_keyboard' => [[['text' => $label, 'callback_data' => $callback]]]]]);
                 if ($r['ok']) $mark->execute($key);
                 else error_log('Telegram user alert failed: ' . $r['error']);
-                if (++$sentCount >= 25) return; // stay under Telegram rate limits; the next run continues
+                if (++$sentCount >= 40) return; // stay under Telegram rate limits; the next run continues
             }
         }
     }

@@ -8,12 +8,13 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-require_once __DIR__ . '/../includes/telegram_delivery.php';
+require_once __DIR__ . '/../includes/telegram_subscriber.php';
 
 try {
     telegramProcessDeletions();
     setSetting('telegram_tasks_last_run', (string)time());
     telegramProcessUserAlerts();
+    telegramProcessOutbox();
     // Registers the command list behind Telegram's "Menu" button; runs until it succeeds once.
     if (getSetting('telegram_commands_version', '') !== '1') {
         $r = telegramAdminApi('setMyCommands', ['commands' => [

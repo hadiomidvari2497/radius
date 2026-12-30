@@ -22,6 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($template !== null) setSetting('telegram_ovpn_template', $template);
         elseif (isset($_POST['remove_ovpn'])) setSetting('telegram_ovpn_template', '');
         setSetting('telegram_delivery_note', mb_substr(trim((string)($_POST['delivery_note'] ?? '')), 0, 1000));
+        foreach (['android', 'ios', 'windows'] as $platform) {
+            setSetting('telegram_guide_' . $platform, mb_substr(trim((string)($_POST['guide_' . $platform] ?? '')), 0, 2000));
+        }
         setSetting('telegram_secret_ttl_minutes', (string)max(1, min(1440, (int)($_POST['secret_ttl'] ?? 10))));
         setSetting('telegram_user_alerts_enabled', isset($_POST['user_alerts']) ? '1' : '0');
         setSetting('telegram_expiry_alert_days', (string)max(1, min(30, (int)($_POST['expiry_days'] ?? 3))));
@@ -101,7 +104,10 @@ require_once __DIR__ . '/../includes/layout_header.php';
             <?php endif; ?>
         </div>
         <div class="form-group"><label class="form-label">راهنمای اتصال (در پیام مشخصات)</label><textarea class="form-control" name="delivery_note" rows="4" maxlength="1000"><?php echo e(getSetting('telegram_delivery_note', '') ?? ''); ?></textarea></div>
-        <div class="form-group"><label class="form-label"><input type="checkbox" name="user_alerts" value="1" <?php echo getSetting('telegram_user_alerts_enabled', '1') === '1' ? 'checked' : ''; ?>> هشدار انقضا و مصرف به مدیر و ریسلر</label></div>
+        <?php foreach (['android' => 'اندروید', 'ios' => 'آیفون', 'windows' => 'ویندوز'] as $platform => $label): ?>
+            <div class="form-group"><label class="form-label">راهنمای اتصال <?php echo e($label); ?> (خالی = متن پیش‌فرض)</label><textarea class="form-control" name="guide_<?php echo e($platform); ?>" rows="3" maxlength="2000"><?php echo e(getSetting('telegram_guide_' . $platform, '') ?? ''); ?></textarea></div>
+        <?php endforeach; ?>
+        <div class="form-group"><label class="form-label"><input type="checkbox" name="user_alerts" value="1" <?php echo getSetting('telegram_user_alerts_enabled', '1') === '1' ? 'checked' : ''; ?>> هشدار انقضا و مصرف به مدیر، ریسلر و مشترک</label></div>
         <div class="form-row">
             <div class="form-group"><label class="form-label">پاک‌شدن پیام رمز (دقیقه)</label><input class="form-control" type="number" name="secret_ttl" min="1" max="1440" value="<?php echo (int)(getSetting('telegram_secret_ttl_minutes', '10') ?: 10); ?>"></div>
             <div class="form-group"><label class="form-label">هشدار چند روز قبل از انقضا</label><input class="form-control" type="number" name="expiry_days" min="1" max="30" value="<?php echo (int)(getSetting('telegram_expiry_alert_days', '3') ?: 3); ?>"></div>

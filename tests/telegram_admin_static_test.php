@@ -85,6 +85,14 @@ foreach (['hash(\'sha256\', $token)', 'foreach (telegramSubscriberAccounts($chat
     }
 }
 
+$extra = (string)file_get_contents(__DIR__ . '/../includes/telegram_subscriber_extra.php');
+foreach (['telegramTasksAlive()', 'GET_LOCK', 'telegramUserManagementFindAccount($user', 'a.owner_id=:uid', 'deleteMessage'] as $needle) {
+    if (!str_contains($extra, $needle)) {
+        fwrite(STDERR, "FAIL: subscriber extras safeguard missing: {$needle}\n");
+        exit(1);
+    }
+}
+
 $delivery = (string)file_get_contents(__DIR__ . '/../includes/telegram_delivery.php');
 foreach (['telegramTasksAlive()', 'telegram_scheduled_deletions', 'auth-user-pass', 'OVPN_ACCESS_SERVER_USERNAME'] as $needle) {
     if (!str_contains($delivery, $needle)) {

@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/telegram_delivery.php';
 require_once __DIR__ . '/jdf.php';
+require_once __DIR__ . '/telegram_subscriber_extra.php';
 
 function telegramSubscriberAudit(string $action, int $accountId): void
 {
@@ -86,6 +87,8 @@ function telegramSubscriberView(string $chatId, array $a): void
     telegramAdminSend($chatId, $text, [
         [['text' => '📄 دریافت پروفایل OVPN', 'callback_data' => "sub:ovpn:{$id}"]],
         [['text' => '🔄 درخواست تمدید', 'callback_data' => "sub:renew:{$id}"], ['text' => '♻️ به‌روزرسانی', 'callback_data' => "sub:view:{$id}"]],
+        [['text' => '🔑 تغییر رمز', 'callback_data' => "sub:pass:{$id}"], ['text' => '🔌 قطع دستگاه‌ها', 'callback_data' => "sub:kick:{$id}"]],
+        [['text' => '📚 راهنمای اتصال', 'callback_data' => 'sub:guide'], ['text' => '💬 پشتیبانی', 'callback_data' => "sub:support:{$id}"]],
         [['text' => '➕ افزودن حساب دیگر', 'callback_data' => 'sub:login']],
         [['text' => 'قطع اتصال تلگرام از این حساب', 'callback_data' => "sub:unlink:{$id}"]],
     ]);
@@ -97,7 +100,11 @@ function telegramSubscriberCallback(string $chatId, string $action): void
         telegramSubscriberLoginStart($chatId);
         return;
     }
-    if (!preg_match('/^sub:(view|ovpn|renew|unlink|unlinkok):(\d+)$/', $action, $m)) {
+    if (preg_match('/^sub:guide(?::(\w+))?$/', $action, $g)) {
+        telegramSubscriberGuide($chatId, $g[1] ?? '');
+        return;
+    }
+    if (!preg_match('/^sub:(view|ovpn|renew|unlink|unlinkok|pass|kick|kickok|support):(\d+)$/', $action, $m)) {
         telegramSubscriberMenu($chatId);
         return;
     }
@@ -122,6 +129,17 @@ function telegramSubscriberCallback(string $chatId, string $action): void
         }
     } elseif ($m[1] === 'renew') {
         telegramSubscriberRequestRenewal($chatId, $account);
+    } elseif ($m[1] === 'pass') {
+        telegramAdminStateSet($chatId, 0, 'sub_newpass', ['account_id' => $id]);
+        telegramAdminSend($chatId, 'رمز جدید را بفرستید (حداقل ۸ کاراکتر). پیام شما بلافاصله پاک می‌شود. برای لغو /cancel.');
+    } elseif ($m[1] === 'support') {
+        telegramAdminStateSet($chatId, 0, 'sub_ticket', ['account_id' => $id]);
+        telegramAdminSend($chatId, 'پیام خود را بنویسید. برای لغو /cancel.');
+    } elseif ($m[1] === 'kick') {
+        telegramAdminSend($chatId, "همه دستگاه‌های متصل به {$account['username']} قطع شوند؟", [[
+            ['text' => 'بله، قطع شوند', 'callback_data' => "sub:kickok:{$id}"], ['text' => 'انصراف', 'callback_data' => "sub:view:{$id}"]]]);
+    } elseif ($m[1] === 'kickok') {
+        telegramSubscriberDisconnectAll($chatId, $account);
     } elseif ($m[1] === 'unlink') {
         telegramAdminSend($chatId, "اتصال تلگرام از {$account['username']} قطع شود؟", [[
             ['text' => 'بله، قطع شود', 'callback_data' => "sub:unlinkok:{$id}"], ['text' => 'انصراف', 'callback_data' => "sub:view:{$id}"]]]);
@@ -237,7 +255,9 @@ function telegramSubscriberLoginStart(string $chatId): void
 function telegramSubscriberLoginInput(string $chatId, string $input, int $messageId): bool
 {
     $state = telegramAdminStateGet($chatId, 0);
-    if (!$state || !in_array($state['state'], ['sub_login_user', 'sub_login_pass'], true)) return false;
+    if (!$state) return false;
+    if (telegramSubscriberExtraInput($chatId, $state, $input, $messageId)) return true;
+    if (!in_array($state['state'], ['sub_login_user', 'sub_login_pass'], true)) return false;
 
     if ($state['state'] === 'sub_login_user') {
         telegramAdminStateSet($chatId, 0, 'sub_login_pass', ['username' => mb_substr(trim($input), 0, 64)]);
