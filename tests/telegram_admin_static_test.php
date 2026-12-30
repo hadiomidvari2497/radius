@@ -78,7 +78,7 @@ if ($failed) {
     exit(1);
 }
 $subscriber = (string)file_get_contents(__DIR__ . '/../includes/telegram_subscriber.php');
-foreach (['hash(\'sha256\', $token)', 'foreach (telegramSubscriberAccounts($chatId)', "status='pending'"] as $needle) {
+foreach (['hash(\'sha256\', $token)', 'foreach (telegramSubscriberAccounts($chatId)', "status='pending'", 'hash_equals((string)$stored', 'by_chat'] as $needle) {
     if (!str_contains($subscriber, $needle)) {
         fwrite(STDERR, "FAIL: subscriber safeguard missing: {$needle}\n");
         exit(1);

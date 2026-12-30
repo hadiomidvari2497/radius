@@ -56,7 +56,8 @@ function telegramSubscriberMenu(string $chatId): void
 {
     $accounts = telegramSubscriberAccounts($chatId);
     if (!$accounts) {
-        telegramAdminSend($chatId, 'هنوز حسابی به این تلگرام وصل نیست. از فروشنده لینک اتصال بگیرید.');
+        telegramAdminSend($chatId, 'با نام کاربری و رمز حساب VPN وارد شوید، یا لینک اتصال فروشنده را باز کنید.',
+            [[['text' => '🔑 ورود با نام کاربری و رمز', 'callback_data' => 'sub:login']]]);
         return;
     }
     if (count($accounts) === 1) {
@@ -66,7 +67,7 @@ function telegramSubscriberMenu(string $chatId): void
     telegramAdminSend($chatId, 'حساب موردنظر را انتخاب کنید:', array_map(
         static fn(array $a): array => [['text' => '👤 ' . $a['username'], 'callback_data' => 'sub:view:' . (int)$a['id']]],
         $accounts
-    ));
+    ) + [count($accounts) => [['text' => '➕ افزودن حساب دیگر', 'callback_data' => 'sub:login']]]);
 }
 
 function telegramSubscriberView(string $chatId, array $a): void
@@ -85,12 +86,17 @@ function telegramSubscriberView(string $chatId, array $a): void
     telegramAdminSend($chatId, $text, [
         [['text' => '📄 دریافت پروفایل OVPN', 'callback_data' => "sub:ovpn:{$id}"]],
         [['text' => '🔄 درخواست تمدید', 'callback_data' => "sub:renew:{$id}"], ['text' => '♻️ به‌روزرسانی', 'callback_data' => "sub:view:{$id}"]],
+        [['text' => '➕ افزودن حساب دیگر', 'callback_data' => 'sub:login']],
         [['text' => 'قطع اتصال تلگرام از این حساب', 'callback_data' => "sub:unlink:{$id}"]],
     ]);
 }
 
 function telegramSubscriberCallback(string $chatId, string $action): void
 {
+    if ($action === 'sub:login') {
+        telegramSubscriberLoginStart($chatId);
+        return;
+    }
     if (!preg_match('/^sub:(view|ovpn|renew|unlink|unlinkok):(\d+)$/', $action, $m)) {
         telegramSubscriberMenu($chatId);
         return;
@@ -216,4 +222,79 @@ function telegramSubscriberDecideRenewal(string $operatorChat, array $user, int 
         return;
     }
     telegramAdminSend($operatorChat, "✅ {$account['username']} تمدید شد.");
+}
+
+function telegramSubscriberLoginStart(string $chatId): void
+{
+    telegramAdminStateSet($chatId, 0, 'sub_login_user');
+    telegramAdminSend($chatId, 'نام کاربری حساب VPN خود را بفرستید. برای لغو /cancel.');
+}
+
+/**
+ * Handles the two login steps. Returns false when this chat is not logging in.
+ * The password message is deleted at once and is never stored or audited.
+ */
+function telegramSubscriberLoginInput(string $chatId, string $input, int $messageId): bool
+{
+    $state = telegramAdminStateGet($chatId, 0);
+    if (!$state || !in_array($state['state'], ['sub_login_user', 'sub_login_pass'], true)) return false;
+
+    if ($state['state'] === 'sub_login_user') {
+        telegramAdminStateSet($chatId, 0, 'sub_login_pass', ['username' => mb_substr(trim($input), 0, 64)]);
+        telegramAdminSend($chatId, 'حالا رمز عبور را بفرستید. پیام شما بلافاصله پاک می‌شود.');
+        return true;
+    }
+
+    if ($messageId) telegramAdminApi('deleteMessage', ['chat_id' => $chatId, 'message_id' => $messageId]);
+    telegramAdminStateClear($chatId);
+    telegramSubscriberLogin($chatId, (string)($state['data']['username'] ?? ''), $input);
+    return true;
+}
+
+function telegramSubscriberLogin(string $chatId, string $username, string $password): void
+{
+    $db = getPanelDB();
+    $userHash = hash('sha256', mb_strtolower($username));
+    $db->query('DELETE FROM telegram_subscriber_login_attempts WHERE created_at<DATE_SUB(NOW(),INTERVAL 1 DAY)');
+    // The attempt is recorded before checking, so parallel requests cannot slip past the limit.
+    $db->prepare('INSERT INTO telegram_subscriber_login_attempts (chat_id,username_hash) VALUES (:c,:u)')
+        ->execute(['c' => $chatId, 'u' => $userHash]);
+    $q = $db->prepare('SELECT
+        (SELECT COUNT(*) FROM telegram_subscriber_login_attempts WHERE chat_id=:c AND created_at>DATE_SUB(NOW(),INTERVAL 15 MINUTE)) AS by_chat,
+        (SELECT COUNT(*) FROM telegram_subscriber_login_attempts WHERE username_hash=:u AND created_at>DATE_SUB(NOW(),INTERVAL 1 HOUR)) AS by_user');
+    $q->execute(['c' => $chatId, 'u' => $userHash]);
+    $count = $q->fetch();
+    if ((int)$count['by_chat'] > 5 || (int)$count['by_user'] > 10) {
+        telegramAdminSend($chatId, 'تعداد تلاش‌ها زیاد است. بعداً دوباره امتحان کنید.');
+        return;
+    }
+
+    $q = $db->prepare('SELECT id,username FROM accounts WHERE username=:u');
+    $q->execute(['u' => $username]);
+    $account = $q->fetch();
+    $stored = false;
+    if ($account) {
+        $p = getRadiusDB()->prepare("SELECT value FROM radcheck WHERE username=:u AND attribute='Cleartext-Password' LIMIT 1");
+        $p->execute(['u' => $account['username']]);
+        $stored = $p->fetchColumn();
+    }
+    if ($stored === false || !hash_equals((string)$stored, $password)) {
+        writeAuditEvent(['action' => 'telegram.subscriber_login_failed', 'target_type' => 'account',
+            'target_id' => $account ? (string)$account['id'] : null, 'result' => 'denied', 'source' => 'telegram']);
+        telegramAdminSend($chatId, 'نام کاربری یا رمز عبور درست نیست.', [[['text' => 'تلاش دوباره', 'callback_data' => 'sub:login']]]);
+        return;
+    }
+
+    $accountId = (int)$account['id'];
+    $q = $db->prepare('SELECT chat_id FROM telegram_subscribers WHERE account_id=:a');
+    $q->execute(['a' => $accountId]);
+    $previous = (string)($q->fetchColumn() ?: '');
+    $db->prepare('REPLACE INTO telegram_subscribers (account_id,chat_id) VALUES (:a,:c)')->execute(['a' => $accountId, 'c' => $chatId]);
+    $db->prepare('DELETE FROM telegram_subscriber_login_attempts WHERE chat_id=:c AND username_hash=:u')
+        ->execute(['c' => $chatId, 'u' => $userHash]);
+    if ($previous !== '' && $previous !== $chatId) {
+        telegramAdminSend($previous, "⚠️ حساب {$account['username']} با رمز عبور به تلگرام دیگری وصل شد. اگر کار شما نبوده، به فروشنده خبر دهید تا رمز را عوض کند.");
+    }
+    telegramSubscriberAudit('telegram.subscriber_logged_in', $accountId);
+    telegramSubscriberMenu($chatId);
 }
