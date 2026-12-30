@@ -349,7 +349,22 @@ function telegramAdminHandleUpdate(array $update): void
     }
     $subData = is_array($callback) ? (string)($callback['data'] ?? '') : '';
     $user = telegramAdminIdentity($chatId);
-    if (str_starts_with($subData, 'sub:') || $text === '/my' || (!$user && ($text === '/start' || $text === '/menu'))) {
+    if (is_array($message) && $text !== '' && ($text === '/cancel' || !str_starts_with($text, '/') || telegramAdminStateGet($chatId, 0))) {
+        require_once __DIR__ . '/telegram_subscriber.php';
+        if (telegramAdminStateGet($chatId, 0)) {
+            if (in_array($text, ['/cancel', '/start', '/menu', '/my', '/login'], true)) {
+                telegramAdminStateClear($chatId);
+            } elseif (telegramSubscriberLoginInput($chatId, (string)$message['text'], (int)($message['message_id'] ?? 0))) {
+                return;
+            }
+        }
+    }
+    if ($text === '/login') {
+        require_once __DIR__ . '/telegram_subscriber.php';
+        telegramSubscriberLoginStart($chatId);
+        return;
+    }
+    if (str_starts_with($subData, 'sub:') || $text === '/my' || (!$user && in_array($text, ['/start', '/menu', '/cancel'], true))) {
         require_once __DIR__ . '/telegram_subscriber.php';
         if ($subData !== '') {
             telegramAdminApi('answerCallbackQuery', ['callback_query_id' => (string)($callback['id'] ?? '')]);
