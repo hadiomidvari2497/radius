@@ -360,6 +360,19 @@ function telegramAdminHandleUpdate(array $update): void
         if ($action === 'adm:menu') { telegramAdminStateClear($chatId); telegramAdminMenu($chatId, $user); }
         elseif ($action === 'adm:stats') telegramAdminStats($chatId, $user);
         elseif ($action === 'adm:accounts') telegramAdminAccounts($chatId, $user);
+        elseif (preg_match('/^adm:renewacc:(\d+)$/', $action, $m)) {
+            $account = telegramUserManagementFindAccount($user, (int)$m[1]);
+            if (!$account) {
+                telegramAdminSend($chatId, 'اکانت پیدا نشد یا اجازه دسترسی ندارید.');
+            } else {
+                telegramAdminStateSet($chatId, (int)$user['id'], 'renew_plan', ['account_id' => (int)$account['id']]);
+                telegramAdminSend($chatId, 'پلن تمدید ' . $account['username'] . ' را انتخاب کنید:', telegramAdminPlanKeyboard($user, 'renew'));
+            }
+        } elseif (preg_match('/^adm:ovpn:(\d+)$/', $action, $m)) {
+            require_once __DIR__ . '/telegram_delivery.php';
+            $r = telegramSendProfile($chatId, $user, (int)$m[1]);
+            if (!$r['ok']) telegramAdminSend($chatId, '❌ ' . $r['error']);
+        }
         elseif ($action === 'adm:search') {
             telegramAdminStateSet($chatId, (int)$user['id'], 'search');
             telegramAdminSend($chatId, 'نام کاربری، نام یا شماره موبایل را ارسال کنید. برای لغو /cancel را بفرستید.');
@@ -415,6 +428,7 @@ function telegramAdminHandleUpdate(array $update): void
                 if (defined('APP_BASE_URL') && str_starts_with(APP_BASE_URL, 'https://')) {
                     $keyboard[] = [['text' => '✏️ مشاهده و ویرایش کامل', 'web_app' => ['url' => APP_BASE_URL . '/telegram_miniapp.php?account_id=' . (int)$account['id']]]];
                 }
+                $keyboard[] = [['text' => '📄 دریافت فایل OVPN', 'callback_data' => 'adm:ovpn:' . (int)$account['id']]];
                 $keyboard[] = [['text' => '↩️ بازگشت به فهرست', 'callback_data' => 'adm:accounts'], ['text' => '🏠 منوی اصلی', 'callback_data' => 'adm:menu']];
                 telegramAdminSend($chatId, $detail, $keyboard);
                 telegramAdminAudit($user, 'telegram.account_viewed', 'account', (string)$account['id']);
@@ -458,6 +472,13 @@ function telegramAdminHandleUpdate(array $update): void
             telegramAdminSend($chatId, $result['ok']
                 ? "✅ اکانت ساخته شد.\nنام کاربری: " . $state['data']['username'] . "\nپلن: " . $result['plan_name'] . "\nانقضا: " . ($result['expires_at'] ?: 'بدون انقضا')
                 : '❌ ' . $result['error'], [[['text' => '↩️ منوی اصلی', 'callback_data' => 'adm:menu']]]);
+            if ($result['ok']) {
+                require_once __DIR__ . '/telegram_delivery.php';
+                $q = getPanelDB()->prepare('SELECT id FROM accounts WHERE username=:u');
+                $q->execute(['u' => $state['data']['username']]);
+                $note = telegramDeliverAccount($chatId, $user, (int)$q->fetchColumn(), $text);
+                if ($note !== '') telegramAdminSend($chatId, $note);
+            }
             return;
         }
         if ($state['state'] === 'renew_username') {

@@ -77,4 +77,12 @@ if ($failed) {
     fwrite(STDERR, "Telegram admin checks failed:\n - " . implode("\n - ", $failed) . "\n");
     exit(1);
 }
+$delivery = (string)file_get_contents(__DIR__ . '/../includes/telegram_delivery.php');
+foreach (['telegramTasksAlive()', 'telegram_scheduled_deletions', 'auth-user-pass'] as $needle) {
+    if (!str_contains($delivery, $needle)) {
+        fwrite(STDERR, "FAIL: delivery safeguard missing: {$needle}\n");
+        exit(1);
+    }
+}
+
 echo "Telegram admin static checks passed.\n";

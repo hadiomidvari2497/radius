@@ -131,6 +131,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
      <div class="field"><label for="note">یادداشت</label><textarea id="note" rows="3" maxlength="2000"></textarea></div>
     </div>
     <div class="stack" id="dangerZone">
+     <button class="btn" type="button" id="sendProfile">ارسال فایل OVPN به چت</button>
      <button class="btn" type="button" id="toggleStatus"></button>
      <button class="btn danger" type="button" id="deleteAccount">حذف دائمی کاربر</button>
     </div>
@@ -350,7 +351,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
    attributes:Object.fromEntries(Array.from(document.querySelectorAll('[data-attr]'), i => [i.dataset.attr, i.value]))};
   if (editing) data.account_id = Number(editing.id);
   const planChanged = editing && Number(editing.plan_id || 0) !== Number(data.plan_id || 0);
-  finish(await write(editing ? 'update' : 'create', data, planChanged ? 'پلن کاربر عوض می‌شود و مصرف صفر می‌شود. ادامه می‌دهید؟' : null, editing ? 'تغییرات ذخیره شد.' : 'کاربر ساخته شد.'));
+  finish(await write(editing ? 'update' : 'create', data, planChanged ? 'پلن کاربر عوض می‌شود و مصرف صفر می‌شود. ادامه می‌دهید؟' : null, r => (editing ? 'تغییرات ذخیره شد. ' : 'کاربر ساخته شد. ') + (r.delivery || '')));
  });
  $('renew').onclick = async () => {
   const plan = Number($('planId').value);
@@ -364,6 +365,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
   finish(await write('set_status', {account_id:Number(editing.id), status:next}, (next === 'active' ? 'فعال‌کردن ' : 'غیرفعال‌کردن ') + editing.username + '؟', 'وضعیت کاربر تغییر کرد.'));
  };
  $('deleteAccount').onclick = async () => finish(await write('delete', {account_id:Number(editing.id)}, 'حذف دائمی ' + editing.username + '؟ قابل بازگشت نیست.', 'کاربر حذف شد.'));
+ $('sendProfile').onclick = () => write('send_profile', {account_id:Number(editing.id)}, null, 'فایل در چت ربات ارسال شد.');
  $('generate').onclick = () => {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let out = '';
