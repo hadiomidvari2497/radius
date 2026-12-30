@@ -102,7 +102,7 @@ function telegramAdminMenu(string $chatId, array $user): void
     $keyboard[] = [['text' => '📊 آمار و وضعیت', 'callback_data' => 'adm:stats'], ['text' => '👥 فهرست و ویرایش کاربران', 'callback_data' => 'adm:accounts']];
     $keyboard[] = [['text' => '🔎 جست‌وجوی اکانت', 'callback_data' => 'adm:search']];
     $keyboard[] = [['text' => '➕ ساخت اکانت', 'callback_data' => 'adm:create'], ['text' => '🔄 تمدید اشتراک', 'callback_data' => 'adm:renew']];
-    $keyboard[] = [['text' => '❔ راهنما', 'callback_data' => 'adm:help']];
+    $keyboard[] = [['text' => '👤 حساب VPN من', 'callback_data' => 'sub:menu'], ['text' => '❔ راهنما', 'callback_data' => 'adm:help']];
     telegramAdminSend($chatId, "سلام {$name} 👋\nپنل مدیریتی HD Radius\nنقش: {$role}\n\nعملیات موردنظر را انتخاب کنید:", $keyboard);
 }
 

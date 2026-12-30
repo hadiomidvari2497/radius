@@ -56,8 +56,8 @@ function telegramSubscriberMenu(string $chatId): void
 {
     $accounts = telegramSubscriberAccounts($chatId);
     if (!$accounts) {
-        telegramAdminSend($chatId, 'با نام کاربری و رمز حساب VPN وارد شوید، یا لینک اتصال فروشنده را باز کنید.',
-            [[['text' => '🔑 ورود با نام کاربری و رمز', 'callback_data' => 'sub:login']]]);
+        telegramAdminSend($chatId, "سلام 👋 به ربات خدمات VPN خوش آمدید.\n\nبرای ورود:\n۱. دکمه «ورود به حساب» را بزنید.\n۲. نام کاربری VPN خود را بفرستید.\n۳. رمز عبور را بفرستید (پیام رمز فوراً پاک می‌شود).\n\nاگر فروشنده لینک اتصال فرستاده، همان را باز کنید و Start بزنید.",
+            [[['text' => '🔑 ورود به حساب', 'callback_data' => 'sub:login']]]);
         return;
     }
     if (count($accounts) === 1) {
