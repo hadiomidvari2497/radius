@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/telegram_admin.php';
 require_once __DIR__ . '/../includes/telegram_user_management.php';
+require_once __DIR__ . '/../includes/telegram_delivery.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -94,7 +95,7 @@ try {
         telegramAdminApiReply(['ok' => true, 'account' => $account]);
     }
 
-    if (in_array($action, ['create', 'update', 'renew', 'set_status', 'delete', 'reset_traffic', 'disconnect', 'bulk'], true)) {
+    if (in_array($action, ['create', 'update', 'renew', 'set_status', 'delete', 'reset_traffic', 'disconnect', 'bulk', 'send_profile'], true)) {
         $needsConfirm = in_array($action, ['renew', 'set_status', 'delete'], true)
             || in_array($action, ['reset_traffic', 'disconnect', 'bulk'], true);
         if ($needsConfirm && empty($input['confirmed'])) {
@@ -113,6 +114,8 @@ try {
             $result = telegramUserManagementResetTraffic($user, (int)($input['account_id'] ?? 0));
         } elseif ($action === 'disconnect') {
             $result = telegramUserManagementDisconnect($user, (int)($input['account_id'] ?? 0), (string)($input['session_id'] ?? ''));
+        } elseif ($action === 'send_profile') {
+            $result = telegramSendProfile((string)$verified['telegram_user']['id'], $user, (int)($input['account_id'] ?? 0));
         } elseif ($action === 'bulk') {
             $result = telegramUserManagementBulk($user, (array)($input['ids'] ?? []), (string)($input['operation'] ?? ''));
         } else {
@@ -121,6 +124,12 @@ try {
         if (empty($result['ok'])) {
             telegramAdminAudit($user, 'telegram.' . $action . '.failed', 'account', isset($input['account_id']) ? (string)(int)$input['account_id'] : null,
                 ['reason' => (string)($result['error'] ?? 'operation_failed')], 'failure');
+        }
+        // Hand-over happens after a new account or a password change; the password is never stored.
+        if (!empty($result['ok']) && ($action === 'create' || $action === 'update') && (string)($input['password'] ?? '') !== '') {
+            $q = $db->prepare($action === 'create' ? 'SELECT id FROM accounts WHERE username=:v' : 'SELECT id FROM accounts WHERE id=:v');
+            $q->execute(['v' => $action === 'create' ? trim((string)($input['username'] ?? '')) : (int)($input['account_id'] ?? 0)]);
+            $result['delivery'] = telegramDeliverAccount((string)$verified['telegram_user']['id'], $user, (int)$q->fetchColumn(), (string)$input['password']);
         }
         telegramAdminApiReply($result);
     }
