@@ -22,8 +22,11 @@ function telegramBuildOvpn(string $template, string $username): string
     $body = str_replace(["\xEF\xBB\xBF", "\r"], '', $template);
     $body = preg_replace('~<auth-user-pass>.*?</auth-user-pass>\n?~s', '', $body);
     $body = preg_replace('~^[ \t]*auth-user-pass\b.*\n?~m', '', (string)$body);
+    $body = preg_replace('~^[ \t]*(#[ \t]*OVPN_ACCESS_SERVER_USERNAME=|setenv[ \t]+FRIENDLY_NAME\b).*\n?~m', '', (string)$body);
     $name = preg_replace('/[^A-Za-z0-9_.\-]/', '', $username);
-    return "# HD Radius profile: {$name}\n" . rtrim((string)$body) . "\nauth-user-pass\n";
+    // OpenVPN Connect reads both lines (username field and profile title); other clients ignore them.
+    return "# HD Radius profile: {$name}\n# OVPN_ACCESS_SERVER_USERNAME={$name}\n" . rtrim((string)$body)
+        . "\nsetenv FRIENDLY_NAME {$name}\nauth-user-pass\n";
 }
 
 function telegramSendDocument(string $chatId, string $filename, string $content, string $caption): bool
